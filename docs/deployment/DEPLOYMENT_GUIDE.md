@@ -9,7 +9,7 @@
 ## 0. What you need
 
 - An AWS account (Free Tier eligible, or student credits). Region:
-  **eu-central-1 (Frankfurt)** — chosen for proximity to Cairo; `us-east-1`
+  **eu-north-1 (Stockholm)** — the project account's assigned Region
   is the cheaper alternative if you redeploy.
 - AWS CLI v2 + SAM CLI installed locally (or use the GitHub Actions path).
 - A short, **lowercase** stack name (it becomes part of S3 bucket names,
@@ -38,7 +38,7 @@ aws sts get-caller-identity   # must print your Account ID — no secrets shown
    (owner `yossef1907` and account `820381491134` already filled in).
 3. In the GitHub repo, add secret `AWS_DEPLOY_ROLE_ARN` =
    `arn:aws:iam::820381491134:role/smp-github-deploy-role`
-   and variables `AWS_REGION=eu-central-1`,
+   and variables `AWS_REGION=eu-north-1`,
    `STACK_NAME=smp-media-processor`, `ALLOWED_ORIGIN=<CloudFront URL
    after first deploy>`.
 4. Push to `main` — `.github/workflows/deploy.yml` runs tests, then
@@ -65,7 +65,7 @@ The script asks for confirmation after the budget reminder, then runs
 prompts:
 
 - `Stack Name`: `smp-team1` (lowercase, short)
-- `AWS Region`: `eu-central-1`
+- `AWS Region`: `eu-north-1`
 - `Parameter Environment`: `dev`
 - `Parameter AllowedOrigin`: `http://localhost:5173` for the first
   deploy (you will update it to the CloudFront URL in step 5 and
@@ -94,7 +94,7 @@ cd frontend && npm ci && npm run build
 aws s3 sync dist s3://<FrontendBucket> --delete
 # In the AWS console or by redeploying with a parameter override:
 #   AllowedOrigin = https://<CloudFront domain from FrontendUrl>
-sam deploy --stack-name smp-team1 --region eu-central-1 \
+sam deploy --stack-name smp-team1 --region eu-north-1 \
   --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND \
   --parameter-overrides Environment=dev \
     AllowedOrigin=https://<cloudfront-domain>.cloudfront.net
@@ -137,7 +137,7 @@ Only after step 7 passes, and only with the team's approval:
 
 ```bash
 ID_TOKEN='<Cognito id token from a logged-in browser session>' \
-API_URL='https://<api>.execute-api.eu-central-1.amazonaws.com/dev' \
+API_URL='https://<api>.execute-api.eu-north-1.amazonaws.com/dev' \
   locust -f tests/performance/locustfile.py --headless -u 5 -r 1 --run-time 5m
 ```
 

@@ -17,10 +17,10 @@ npm test                     # vitest — validation / formatting smoke tests
 
 | Variable | Purpose |
 |---|---|
-| `VITE_API_URL` | API Gateway base URL, e.g. `https://<api-id>.execute-api.eu-central-1.amazonaws.com/prod` |
+| `VITE_API_URL` | API Gateway base URL, e.g. `https://<api-id>.execute-api.eu-north-1.amazonaws.com/prod` |
 | `VITE_COGNITO_USER_POOL_ID` | Cognito User Pool ID |
 | `VITE_COGNITO_CLIENT_ID` | Cognito User Pool app client ID |
-| `VITE_REGION` | AWS region (`eu-central-1`) |
+| `VITE_REGION` | AWS region (`eu-north-1`) |
 | `VITE_FRONTEND_URL` | Public frontend URL (CloudFront) |
 
 When `VITE_API_URL` / Cognito values are absent, pages show a clear

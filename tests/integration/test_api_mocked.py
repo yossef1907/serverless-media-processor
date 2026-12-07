@@ -28,7 +28,7 @@ def _make_jpeg(width=800, height=600):
 @pytest.fixture()
 def env():
     with mock_aws():
-        dynamodb = boto3.resource("dynamodb", region_name="eu-central-1")
+        dynamodb = boto3.resource("dynamodb", region_name="eu-north-1")
         table = dynamodb.create_table(
             TableName="Jobs",
             KeySchema=[{"AttributeName": "jobId", "KeyType": "HASH"}],
@@ -44,12 +44,12 @@ def env():
                     {"AttributeName": "createdAt", "KeyType": "RANGE"}],
                 "Projection": {"ProjectionType": "ALL"}}],
             BillingMode="PAY_PER_REQUEST")
-        s3 = boto3.client("s3", region_name="eu-central-1")
+        s3 = boto3.client("s3", region_name="eu-north-1")
         for bucket in ("smp-original-test", "smp-processed-test"):
             s3.create_bucket(
                 Bucket=bucket,
                 CreateBucketConfiguration={
-                    "LocationConstraint": "eu-central-1"})
+                    "LocationConstraint": "eu-north-1"})
         yield {"table": table, "s3": s3}
 
 

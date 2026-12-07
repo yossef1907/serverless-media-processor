@@ -4,7 +4,7 @@ NOT RUN against AWS in this repository (no AWS account is connected;
 see PROJECT_STATUS.md). Run only after deployment, with explicit
 approval, against the deployed API URL:
 
-    ID_TOKEN='<Cognito id token>' API_URL='https://<api>.execute-api.eu-central-1.amazonaws.com/dev' \
+    ID_TOKEN='<Cognito id token>' API_URL='https://<api>.execute-api.eu-north-1.amazonaws.com/dev' \
         locust -f tests/performance/locustfile.py --headless -u 5 -r 1 --run-time 5m
 
 Plan (conservative, Free Tier safe):

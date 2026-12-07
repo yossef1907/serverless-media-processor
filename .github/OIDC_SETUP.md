@@ -11,7 +11,7 @@ in the AWS console, before the first push to `main`.**
 | Repository name | `serverless-media-processor` |
 | Deployment branch | `main` |
 | Stack name | `smp-media-processor` |
-| AWS Region | `eu-central-1` |
+| AWS Region | `eu-north-1` |
 | IaC | AWS SAM only (`infrastructure/template.yaml`) — **no Terraform** |
 | GitHub owner | `yossef1907` |
 | Repository URL | `https://github.com/yossef1907/serverless-media-processor` |
@@ -86,7 +86,7 @@ already filled in), and attach it to the role created in Step 2.
 That policy was derived from the actual SAM template
 (`infrastructure/template.yaml`, 22 resources) — see §4. It allows
 only the actions CloudFormation/SAM need to create, update and delete
-this one stack (`smp-media-processor`, `eu-central-1`), plus the
+this one stack (`smp-media-processor`, `eu-north-1`), plus the
 frontend `s3 sync` and CloudFront invalidation the workflow runs.
 If you change `STACK_NAME`, update every `smp-media-processor-*`
 resource prefix in the policy to match the new stack name.
@@ -96,7 +96,7 @@ Create the GitHub repository (see §5), then in
 Settings → Secrets and variables → Actions:
 - Secret: `AWS_DEPLOY_ROLE_ARN` =
   `arn:aws:iam::820381491134:role/smp-github-deploy-role`
-- Variable: `AWS_REGION` = `eu-central-1`
+- Variable: `AWS_REGION` = `eu-north-1`
 - Variable: `STACK_NAME` = `smp-media-processor`
 - Variable: `ALLOWED_ORIGIN` = `http://localhost:5173` for the
   first deploy. After the first deploy, set it to the `FrontendUrl`
@@ -166,7 +166,7 @@ What is / is not committed:
 
 1. Copy the exact denied action + resource ARN from the Actions log.
 2. Check it against `deploy-role-policy.json` — is the resource
-   outside `smp-media-processor-*` / `eu-central-1` / your account?
+   outside `smp-media-processor-*` / `eu-north-1` / your account?
    If so, the stack name, region or account placeholder is wrong;
    fix the placeholder, do not widen the policy to `*`.
 3. If the action is genuinely required by SAM/CloudFormation for

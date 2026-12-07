@@ -55,7 +55,7 @@ export default function LandingPage() {
           </div>
         </section>
       </main>
-      <footer className="border-t border-slate-200 py-8 text-center text-sm text-slate-500 dark:border-slate-800">Serverless Media Processor — Cloud Computing project · eu-central-1</footer>
+      <footer className="border-t border-slate-200 py-8 text-center text-sm text-slate-500 dark:border-slate-800">Serverless Media Processor — Cloud Computing project · eu-north-1</footer>
     </div>
   );
 }

@@ -32,7 +32,7 @@ PROCESSING_QUEUE_URL = _get("PROCESSING_QUEUE_URL")
 USER_POOL_ID = _get("USER_POOL_ID")
 USER_POOL_CLIENT_ID = _get("USER_POOL_CLIENT_ID")
 ALLOWED_ORIGIN = _get("ALLOWED_ORIGIN", "*")
-AWS_REGION = _get("AWS_REGION") or _get("AWS_DEFAULT_REGION", "eu-central-1")
+AWS_REGION = _get("AWS_REGION") or _get("AWS_DEFAULT_REGION", "eu-north-1")
 
 # --- Limits (must match validation.py and the SAM template) -----------------
 MAX_IMAGE_MB = _get_int("MAX_IMAGE_MB", 10)

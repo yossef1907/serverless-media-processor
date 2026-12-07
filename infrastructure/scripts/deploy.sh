@@ -18,7 +18,7 @@ set -euo pipefail
 
 ENVIRONMENT="${1:-dev}"
 STACK_NAME="${STACK_NAME:-smp-media-processor}"
-REGION="${AWS_REGION:-eu-central-1}"
+REGION="${AWS_REGION:-eu-north-1}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 command -v sam >/dev/null || { echo "ERROR: sam CLI not found. Install it first (see DEPLOYMENT_GUIDE.md)."; exit 1; }

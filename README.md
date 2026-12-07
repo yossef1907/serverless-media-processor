@@ -42,7 +42,7 @@ CloudWatch dashboard + 2 alarms → SNS; AWS Budgets $5/mo alert; IAM least-priv
 ```
 
 Defined in `infrastructure/template.yaml` (720 lines, AWS SAM; `cfn-lint` exits 0 with
-no findings). Region: **eu-central-1** (Frankfurt). Diagram:
+no findings). Region: **eu-north-1** (Stockholm — project account Region). Diagram:
 `docs/architecture/architecture.png` (Mermaid source: `docs/architecture/architecture.mmd`).
 Full details: `docs/report/Final_Report.pdf` (11 pages).
 
@@ -88,10 +88,10 @@ See `.env.example` (placeholders only — fill from CloudFormation outputs after
 
 | Variable | Purpose |
 |---|---|
-| `AWS_REGION` | `eu-central-1` |
+| `AWS_REGION` | `eu-north-1` |
 | `VITE_API_URL` | API Gateway base URL from stack outputs |
 | `VITE_COGNITO_USER_POOL_ID` / `VITE_COGNITO_CLIENT_ID` | Cognito IDs from stack outputs |
-| `VITE_REGION` | `eu-central-1` |
+| `VITE_REGION` | `eu-north-1` |
 | `ALLOWED_ORIGIN` | CloudFront URL (after first deploy); `http://localhost:5173` for local dev |
 | `MAX_IMAGE_MB` / `MAX_VIDEO_MB` / `MAX_VIDEO_SECONDS` | 10 / 50 / 60 |
 | `CLEANUP_ENABLED` | `false` (dry-run) by default |
@@ -163,7 +163,7 @@ screenshot exists yet** — the stack is not deployed.
 
 ## Cost management
 
-Region eu-central-1; assumed workload 1,000 uploads/month, avg 2 MB image.
+Region eu-north-1; assumed workload 1,000 uploads/month, avg 2 MB image.
 Full breakdown: [docs/cost_estimation/COST_ESTIMATE.md](docs/cost_estimation/COST_ESTIMATE.md)
 and report Section 15. Estimated **~$3.20/month within the Free Tier**
 (CloudWatch dashboard $3.00 + alarms are not Free Tier) and **~$3.80/month after

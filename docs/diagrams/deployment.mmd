@@ -1,7 +1,7 @@
 ```mermaid
 flowchart TB
     DEV["Developer / GitHub Actions (OIDC)"] --> SAM["SAM build + sam deploy<br/>template.yaml, 720 lines"]
-    SAM --> CFN["CloudFormation stack (eu-central-1)"]
+    SAM --> CFN["CloudFormation stack (eu-north-1)"]
     CFN --> CF["CloudFront distribution"]
     CFN --> S3FE["S3 Frontend Bucket"]
     CFN --> APIGW["API Gateway + Lambdas"]

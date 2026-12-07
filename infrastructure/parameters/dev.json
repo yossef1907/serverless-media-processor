@@ -1,1 +1,30 @@
-[{"ParameterKey":"Environment","ParameterValue":"dev"},{"ParameterKey":"AllowedOrigin","ParameterValue":"http://localhost:5173"},{"ParameterKey":"FrontendBucketName","ParameterValue":""},{"ParameterKey":"OriginalBucketName","ParameterValue":""},{"ParameterKey":"ProcessedBucketName","ParameterValue":""},{"ParameterKey":"NotificationEmail","ParameterValue":""},{"ParameterKey":"ProcessorReservedConcurrency","ParameterValue":"10"}]
+[
+  {
+    "ParameterKey": "Environment",
+    "ParameterValue": "dev"
+  },
+  {
+    "ParameterKey": "AllowedOrigin",
+    "ParameterValue": "http://localhost:5173"
+  },
+  {
+    "ParameterKey": "FrontendBucketName",
+    "ParameterValue": ""
+  },
+  {
+    "ParameterKey": "OriginalBucketName",
+    "ParameterValue": ""
+  },
+  {
+    "ParameterKey": "ProcessedBucketName",
+    "ParameterValue": ""
+  },
+  {
+    "ParameterKey": "NotificationEmail",
+    "ParameterValue": "yossefa20042004@gmail.com"
+  },
+  {
+    "ParameterKey": "ProcessorReservedConcurrency",
+    "ParameterValue": "10"
+  }
+]

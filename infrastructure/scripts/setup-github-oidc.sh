@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # setup-github-oidc.sh — one-time AWS setup for Serverless Media Processor
 #
-# Creates, in AWS account 820381491134 (eu-central-1):
+# Creates, in AWS account 820381491134 (eu-north-1):
 #   1. GitHub Actions OIDC identity provider
 #      (token.actions.githubusercontent.com, audience sts.amazonaws.com)
 #   2. Customer-managed policy smp-github-deploy-policy from
@@ -31,13 +31,13 @@
 # After it succeeds, copy the printed role ARN into GitHub:
 #   Settings -> Secrets and variables -> Actions
 #   Secret   AWS_DEPLOY_ROLE_ARN = arn:aws:iam::820381491134:role/smp-github-deploy-role
-#   Variable AWS_REGION           = eu-central-1
+#   Variable AWS_REGION           = eu-north-1
 #   Variable STACK_NAME           = smp-media-processor
 # Then create the empty GitHub repo and push: git push -u origin main
 set -euo pipefail
 
 AWS_ACCOUNT_ID="820381491134"
-AWS_REGION="eu-central-1"
+AWS_REGION="eu-north-1"
 OIDC_URL="https://token.actions.githubusercontent.com"
 OIDC_AUDIENCE="sts.amazonaws.com"
 # GitHub OIDC TLS thumbprint — verified against AWS docs / guides

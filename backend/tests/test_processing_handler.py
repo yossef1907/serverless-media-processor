@@ -52,7 +52,7 @@ def test_handler_processes_image_end_to_end(jobs_table, s3_buckets):
     labels = {o["label"] for o in stored["outputs"]}
     assert labels == {"thumbnail", "medium"}
 
-    s3 = boto3.client("s3", region_name="eu-central-1")
+    s3 = boto3.client("s3", region_name="eu-north-1")
     for out in stored["outputs"]:
         head = s3.head_object(Bucket="smp-processed-test", Key=out["key"])
         assert head["ContentLength"] == out["sizeBytes"]

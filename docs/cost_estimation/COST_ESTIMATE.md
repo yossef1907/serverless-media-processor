@@ -1,10 +1,10 @@
 # Monthly Cost Estimate — Serverless Media Processor
 
-**Region:** eu-central-1 (Frankfurt)
+**Region:** eu-north-1 (Stockholm)
 **Date of estimate:** 7 December 2026
 **Calculator:** https://calculator.aws/ — build the same workload there and verify
 every price before presenting. AWS prices change; this estimate uses AWS list prices
-for eu-central-1 as understood at the time of writing.
+for eu-north-1 as understood at the time of writing.
 
 ## Assumptions (state these whenever you quote the total)
 

@@ -16,7 +16,7 @@
         "cloudformation:ListStackResources"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:cloudformation:eu-central-1:820381491134:stack/smp-media-processor/*",
+      "Resource": "arn:aws:cloudformation:eu-north-1:820381491134:stack/smp-media-processor/*",
       "Sid": "CloudFormationStackScoped"
     },
     {
@@ -45,8 +45,8 @@
       ],
       "Effect": "Allow",
       "Resource": [
-        "arn:aws:s3:::aws-sam-cli-managed-default-820381491134-eu-central-1",
-        "arn:aws:s3:::aws-sam-cli-managed-default-820381491134-eu-central-1/*"
+        "arn:aws:s3:::aws-sam-cli-managed-default-820381491134-eu-north-1",
+        "arn:aws:s3:::aws-sam-cli-managed-default-820381491134-eu-north-1/*"
       ],
       "Sid": "S3SamManagedArtifactsBucket"
     },
@@ -136,7 +136,7 @@
         "lambda:ListTags"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:lambda:eu-central-1:820381491134:function:smp-media-processor-*",
+      "Resource": "arn:aws:lambda:eu-north-1:820381491134:function:smp-media-processor-*",
       "Sid": "LambdaFunctions"
     },
     {
@@ -154,7 +154,7 @@
         "apigateway:DELETE"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:apigateway:eu-central-1::/*",
+      "Resource": "arn:aws:apigateway:eu-north-1::/*",
       "Sid": "ApiGatewayRestApi"
     },
     {
@@ -170,7 +170,7 @@
         "sqs:UntagQueue"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:sqs:eu-central-1:820381491134:smp-media-processor-*",
+      "Resource": "arn:aws:sqs:eu-north-1:820381491134:smp-media-processor-*",
       "Sid": "SqsQueues"
     },
     {
@@ -191,7 +191,7 @@
         "dynamodb:UntagResource"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:dynamodb:eu-central-1:820381491134:table/smp-media-processor-*",
+      "Resource": "arn:aws:dynamodb:eu-north-1:820381491134:table/smp-media-processor-*",
       "Sid": "DynamoDBJobsTable"
     },
     {
@@ -214,7 +214,7 @@
         "cognito-idp:UntagResource"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:cognito-idp:eu-central-1:820381491134:userpool/eu-central-1_*",
+      "Resource": "arn:aws:cognito-idp:eu-north-1:820381491134:userpool/eu-north-1_*",
       "Sid": "CognitoUserPool"
     },
     {
@@ -261,7 +261,7 @@
         "logs:ListTagsLogGroup"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:logs:eu-central-1:820381491134:log-group:/aws/lambda/smp-media-processor-*",
+      "Resource": "arn:aws:logs:eu-north-1:820381491134:log-group:/aws/lambda/smp-media-processor-*",
       "Sid": "CloudWatchLogsLambda"
     },
     {
@@ -281,7 +281,7 @@
       "Effect": "Allow",
       "Resource": [
         "arn:aws:cloudwatch::820381491134:dashboard/smp-media-processor-*",
-        "arn:aws:cloudwatch:eu-central-1:820381491134:alarm:smp-media-processor-*"
+        "arn:aws:cloudwatch:eu-north-1:820381491134:alarm:smp-media-processor-*"
       ],
       "Sid": "CloudWatchDashboardAndAlarms"
     },
@@ -305,7 +305,7 @@
         "sns:TagResource"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:sns:eu-central-1:820381491134:smp-media-processor-*",
+      "Resource": "arn:aws:sns:eu-north-1:820381491134:smp-media-processor-*",
       "Sid": "SnsAlertsTopic"
     },
     {
@@ -337,7 +337,7 @@
         "events:TagResource"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:events:eu-central-1:820381491134:rule/smp-media-processor-*",
+      "Resource": "arn:aws:events:eu-north-1:820381491134:rule/smp-media-processor-*",
       "Sid": "EventBridgeCleanupRule"
     },
     {

@@ -3,7 +3,7 @@ Transform: AWS::Serverless-2016-10-31
 Description: >
   Serverless Media Processor — S3 + CloudFront frontend, Cognito auth,
   API Gateway + Lambda API, SQS + DLQ async processing, DynamoDB jobs,
-  CloudWatch monitoring, $5 budget guardrail. Region: eu-central-1.
+  CloudWatch monitoring, $5 budget guardrail. Region: eu-north-1.
 
 # ---------------------------------------------------------------------------
 # Parameters (no secrets, no account IDs; bucket names optional — when left

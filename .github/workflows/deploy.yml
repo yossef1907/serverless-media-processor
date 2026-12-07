@@ -15,7 +15,7 @@ name: Deploy
 #
 # Required GitHub settings (repo > Settings):
 #   Secret:   AWS_DEPLOY_ROLE_ARN  — arn:aws:iam::820381491134:role/smp-github-deploy-role
-#   Variable: AWS_REGION           — eu-central-1 (default if unset)
+#   Variable: AWS_REGION           — eu-north-1 (default if unset)
 #   Variable: STACK_NAME           — smp-media-processor (default if unset)
 #   Variable: ALLOWED_ORIGIN       — http://localhost:5173 on the FIRST deploy,
 #                                    then the CloudFront URL from the FrontendUrl
@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'dev' }}
     env:
-      AWS_REGION: ${{ vars.AWS_REGION || 'eu-central-1' }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'eu-north-1' }}
       STACK_NAME: ${{ vars.STACK_NAME || 'smp-media-processor' }}
       ENVIRONMENT: ${{ inputs.environment || 'dev' }}
     steps:
@@ -100,7 +100,8 @@ jobs:
             --resolve-s3 --no-confirm-changeset \
             --parameter-overrides \
               Environment="$ENVIRONMENT" \
-              AllowedOrigin="$ALLOWED_ORIGIN"
+              AllowedOrigin="$ALLOWED_ORIGIN" \
+              NotificationEmail="${{ vars.NOTIFICATION_EMAIL }}"
 
       - name: Read stack outputs
         id: outputs

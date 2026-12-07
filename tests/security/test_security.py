@@ -28,7 +28,7 @@ def jobs_table():
     import boto3
     from moto import mock_aws
     with mock_aws():
-        dynamodb = boto3.resource("dynamodb", region_name="eu-central-1")
+        dynamodb = boto3.resource("dynamodb", region_name="eu-north-1")
         table = dynamodb.create_table(
             TableName="Jobs",
             KeySchema=[{"AttributeName": "jobId", "KeyType": "HASH"}],

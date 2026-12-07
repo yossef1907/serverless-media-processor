@@ -11,7 +11,7 @@
 set -euo pipefail
 
 STACK_NAME="${STACK_NAME:-smp-media-processor}"
-REGION="${AWS_REGION:-eu-central-1}"
+REGION="${AWS_REGION:-eu-north-1}"
 
 command -v aws >/dev/null || { echo "ERROR: aws CLI not found."; exit 1; }
 
