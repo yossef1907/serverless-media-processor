@@ -32,9 +32,26 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const api = {
   /** Ask the backend for a presigned S3 PUT URL, then upload directly to S3. */
   async requestUpload(filename: string, contentType: string, sizeBytes: number, settings: ProcessingSettings): Promise<PresignedUpload> {
+    // The backend reads `processingOptions` (sizes/format/quality/
+    // watermark_text); the form's `settings` shape must be mapped to it.
+    const sizes =
+      settings.preset === 'thumbnail' ? ['thumbnail']
+      : settings.preset === 'medium' ? ['thumbnail', 'medium']
+      : ['thumbnail', 'medium', 'large'];
+    const format = settings.format === 'original' ? undefined : settings.format;
     return request<PresignedUpload>('/uploads', {
       method: 'POST',
-      body: JSON.stringify({ filename, contentType, sizeBytes, settings }),
+      body: JSON.stringify({
+        filename,
+        contentType,
+        sizeBytes,
+        processingOptions: {
+          sizes,
+          ...(format ? { format } : {}),
+          quality: settings.quality ?? 80,
+          ...(settings.watermarkText ? { watermark_text: settings.watermarkText } : {}),
+        },
+      }),
     });
   },
 
