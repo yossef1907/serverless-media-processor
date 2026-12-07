@@ -332,6 +332,11 @@ Resources:
         AllowHeaders: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key'"
         AllowMethods: "'GET,POST,OPTIONS'"
       Auth:
+        # CRITICAL: without this, SAM adds the Cognito authorizer to the
+        # CORS preflight OPTIONS methods too, so the browser preflight
+        # gets 401 Unauthorized and every API call fails with
+        # "Failed to fetch" — even though the real request would be fine.
+        AddDefaultAuthorizerToCorsPreflight: false
         Authorizers:
           CognitoAuthorizer:
             UserPoolArn: !GetAtt UserPool.Arn
