@@ -4,14 +4,21 @@
 # Creates, in AWS account 820381491134 (eu-north-1):
 #   1. GitHub Actions OIDC identity provider
 #      (token.actions.githubusercontent.com, audience sts.amazonaws.com)
-#   2. Customer-managed policy smp-github-deploy-policy from
-#      infrastructure/policies/deploy-role-policy.json
+#   2. Two customer-managed policies from
+#      infrastructure/policies/deploy-role-policy-core.json
+#      (14 statements: CloudFormation, S3, IAM, Lambda, API Gateway,
+#       SQS, DynamoDB) and
+#      infrastructure/policies/deploy-role-policy-platform.json
+#      (12 statements: Cognito, CloudFront, CloudWatch, SNS,
+#       EventBridge, STS). Split in two because AWS caps a single
+#       managed policy at 6,144 characters — the combined policy
+#       (146 actions) exceeded that quota.
 #      (least-privilege, derived from the actual SAM template;
 #       no AdministratorAccess, no permanent access keys)
 #   3. Deploy role smp-github-deploy-role from
 #      infrastructure/policies/github-oidc-trust-policy.json
 #      (pinned to repo:yossef1907/serverless-media-processor:ref:refs/heads/main)
-#   4. Attaches the policy to the role.
+#   4. Attaches both policies to the role.
 #
 # This script creates NO application resources and spends NO money.
 # It only creates the IAM provider / role / policy that the GitHub
@@ -45,15 +52,18 @@ OIDC_AUDIENCE="sts.amazonaws.com"
 # AWS validates the TLS chain automatically; this is a legacy required field.
 OIDC_THUMBPRINT="6938fd4d98bab03faadb97b34396831e3780aea1"
 ROLE_NAME="smp-github-deploy-role"
-POLICY_NAME="smp-github-deploy-policy"
+POLICY_NAME_CORE="smp-github-deploy-policy-core"
+POLICY_NAME_PLATFORM="smp-github-deploy-policy-platform"
 ROLE_ARN="arn:aws:iam::${AWS_ACCOUNT_ID}:role/${ROLE_NAME}"
-POLICY_ARN="arn:aws:iam::${AWS_ACCOUNT_ID}:policy/${POLICY_NAME}"
+POLICY_ARN_CORE="arn:aws:iam::${AWS_ACCOUNT_ID}:policy/${POLICY_NAME_CORE}"
+POLICY_ARN_PLATFORM="arn:aws:iam::${AWS_ACCOUNT_ID}:policy/${POLICY_NAME_PLATFORM}"
 PROVIDER_ARN="arn:aws:iam::${AWS_ACCOUNT_ID}:oidc-provider/token.actions.githubusercontent.com"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 TRUST_POLICY="${REPO_ROOT}/infrastructure/policies/github-oidc-trust-policy.json"
-DEPLOY_POLICY="${REPO_ROOT}/infrastructure/policies/deploy-role-policy.json"
+DEPLOY_POLICY_CORE="${REPO_ROOT}/infrastructure/policies/deploy-role-policy-core.json"
+DEPLOY_POLICY_PLATFORM="${REPO_ROOT}/infrastructure/policies/deploy-role-policy-platform.json"
 
 PRINT_ONLY=0
 if [[ "${1:-}" == "--print-only" ]]; then PRINT_ONLY=1; fi
@@ -69,9 +79,11 @@ run() {
 if [[ "${PRINT_ONLY}" -eq 0 ]]; then
   command -v aws >/dev/null 2>&1 || { echo "ERROR: aws CLI not found. Install it first (~/aws-tools-venv has AWS CLI 1.46.3)." >&2; exit 1; }
   [[ -f "${TRUST_POLICY}" ]] || { echo "ERROR: missing ${TRUST_POLICY}" >&2; exit 1; }
-  [[ -f "${DEPLOY_POLICY}" ]] || { echo "ERROR: missing ${DEPLOY_POLICY}" >&2; exit 1; }
+  [[ -f "${DEPLOY_POLICY_CORE}" ]] || { echo "ERROR: missing ${DEPLOY_POLICY_CORE}" >&2; exit 1; }
+  [[ -f "${DEPLOY_POLICY_PLATFORM}" ]] || { echo "ERROR: missing ${DEPLOY_POLICY_PLATFORM}" >&2; exit 1; }
   python3 -m json.tool "${TRUST_POLICY}" >/dev/null
-  python3 -m json.tool "${DEPLOY_POLICY}" >/dev/null
+  python3 -m json.tool "${DEPLOY_POLICY_CORE}" >/dev/null
+  python3 -m json.tool "${DEPLOY_POLICY_PLATFORM}" >/dev/null
 
   # Safety: refuse to run against the wrong AWS account.
   CALLER_ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
@@ -94,17 +106,21 @@ else
   fi
 fi
 
-# 2. Least-privilege deploy policy (skip if it already exists).
-if [[ "${PRINT_ONLY}" -eq 1 ]]; then
-  run aws iam create-policy --policy-name "${POLICY_NAME}" --policy-document "file://${DEPLOY_POLICY}"
-else
-  if aws iam get-policy --policy-arn "${POLICY_ARN}" >/dev/null 2>&1; then
-    echo "Policy already exists: ${POLICY_ARN} — skipping creation. (If the SAM template changed, update it with: aws iam create-policy-version --policy-arn ${POLICY_ARN} --policy-document file://${DEPLOY_POLICY} --set-as-default)"
+# 2. Least-privilege deploy policies (skip if they already exist).
+#    Two policies because AWS caps one managed policy at 6,144 chars.
+create_policy() {
+  local name="$1" arn="$2" file="$3"
+  if [[ "${PRINT_ONLY}" -eq 1 ]]; then
+    run aws iam create-policy --policy-name "${name}" --policy-document "file://${file}"
+  elif aws iam get-policy --policy-arn "${arn}" >/dev/null 2>&1; then
+    echo "Policy already exists: ${arn} — skipping creation. (If the SAM template changed, update it with: aws iam create-policy-version --policy-arn ${arn} --policy-document file://${file} --set-as-default)"
   else
-    aws iam create-policy --policy-name "${POLICY_NAME}" --policy-document "file://${DEPLOY_POLICY}"
-    echo "Created policy: ${POLICY_ARN}"
+    aws iam create-policy --policy-name "${name}" --policy-document "file://${file}"
+    echo "Created policy: ${arn}"
   fi
-fi
+}
+create_policy "${POLICY_NAME_CORE}" "${POLICY_ARN_CORE}" "${DEPLOY_POLICY_CORE}"
+create_policy "${POLICY_NAME_PLATFORM}" "${POLICY_ARN_PLATFORM}" "${DEPLOY_POLICY_PLATFORM}"
 
 # 3. Deploy role with the OIDC trust policy (skip if it already exists).
 if [[ "${PRINT_ONLY}" -eq 1 ]]; then
@@ -118,8 +134,9 @@ else
   fi
 fi
 
-# 4. Attach the policy to the role (idempotent).
-run aws iam attach-role-policy --role-name "${ROLE_NAME}" --policy-arn "${POLICY_ARN}"
+# 4. Attach both policies to the role (idempotent).
+run aws iam attach-role-policy --role-name "${ROLE_NAME}" --policy-arn "${POLICY_ARN_CORE}"
+run aws iam attach-role-policy --role-name "${ROLE_NAME}" --policy-arn "${POLICY_ARN_PLATFORM}"
 
 echo ""
 echo "Done. Put this in GitHub as secret AWS_DEPLOY_ROLE_ARN:"

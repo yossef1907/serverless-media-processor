@@ -78,10 +78,14 @@ and account ID already filled in). Name the role
 Do **not** attach `AdministratorAccess` or any AWS managed deploy
 policy.
 
-### Step 3 — Attach the least-privilege policy
-Create a customer-managed policy from
-`infrastructure/policies/deploy-role-policy.json` as-is (account ID
-already filled in), and attach it to the role created in Step 2.
+### Step 3 — Attach the least-privilege policies
+Create two customer-managed policies — AWS caps one managed policy
+at 6,144 characters, and the combined policy exceeded that quota —
+from `infrastructure/policies/deploy-role-policy-core.json`
+(CloudFormation, S3, IAM, Lambda, API Gateway, SQS, DynamoDB) and
+`infrastructure/policies/deploy-role-policy-platform.json`
+(Cognito, CloudFront, CloudWatch, SNS, EventBridge, STS) — account
+ID already filled in, and attach both to the role created in Step 2.
 
 That policy was derived from the actual SAM template
 (infrastructure/template.yaml, 21 resources) — see §4. It allows
@@ -111,7 +115,7 @@ Do not treat any URL as live until that verification passes.
 
 ## 4. AWS services and IAM actions required by the deployment
 
-Derived from `infrastructure/template.yaml`. Full list (146 unique actions, 26 statements) is in `deploy-role-policy.json`; summary:
+Derived from `infrastructure/template.yaml`. Full list (146 unique actions, 26 statements) is split across `deploy-role-policy-core.json` (14 statements) and `deploy-role-policy-platform.json` (12 statements); summary:
 
 | AWS service | Why the deploy role needs it | Key actions |
 |---|---|---|
@@ -163,7 +167,8 @@ What is / is not committed:
 ## 6. If the first deploy fails with AccessDenied
 
 1. Copy the exact denied action + resource ARN from the Actions log.
-2. Check it against `deploy-role-policy.json` — is the resource
+2. Check it against `deploy-role-policy-core.json` /
+   `deploy-role-policy-platform.json` — is the resource
    outside `smp-media-processor-*` / `eu-north-1` / your account?
    If so, the stack name, region or account placeholder is wrong;
    fix the placeholder, do not widen the policy to `*`.

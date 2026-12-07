@@ -264,7 +264,8 @@ AWS says IAM users "can only be used for programmatic access,
 not console access" in the new experience, and `iam:CreateUser`
 / `iam:CreateAccessKey` / `iam:AttachUserPolicy` are **not** in
 `DenyIAMRestrictedActions`. So a least-privilege IAM user
-carrying only `infrastructure/policies/deploy-role-policy.json`,
+carrying only `infrastructure/policies/deploy-role-policy-core.json`
+and `deploy-role-policy-platform.json`,
 with an access key stored as GitHub secrets
 `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, is probably
 creatable without activation. The Deploy workflow would then
@@ -317,11 +318,11 @@ From a line-by-line audit of `setup-github-oidc.sh`:
 | Safety check | `aws sts get-caller-identity` | `sts:GetCallerIdentity` |
 | 1 — check | `aws iam list-open-id-connect-providers` | `iam:ListOpenIDConnectProviders` |
 | 1 — create | `aws iam create-open-id-connect-provider --url https://token.actions.githubusercontent.com --client-id-list sts.amazonaws.com --thumbprint-list 6938fd4d98bab03faadb97b34396831e3780aea1` | `iam:CreateOpenIDConnectProvider` |
-| 2 — check | `aws iam get-policy --policy-arn arn:aws:iam::820381491134:policy/smp-github-deploy-policy` | `iam:GetPolicy` |
-| 2 — create | `aws iam create-policy --policy-name smp-github-deploy-policy --policy-document file://infrastructure/policies/deploy-role-policy.json` | `iam:CreatePolicy` |
+| 2 — check | `aws iam get-policy --policy-arn arn:aws:iam::820381491134:policy/smp-github-deploy-policy-core` (and `...-platform`) | `iam:GetPolicy` |
+| 2 — create | `aws iam create-policy --policy-name smp-github-deploy-policy-core --policy-document file://infrastructure/policies/deploy-role-policy-core.json` and the matching `-platform` policy | `iam:CreatePolicy` |
 | 3 — check | `aws iam get-role --role-name smp-github-deploy-role` | `iam:GetRole` |
 | 3 — create | `aws iam create-role --role-name smp-github-deploy-role --assume-role-policy-document file://infrastructure/policies/github-oidc-trust-policy.json` | `iam:CreateRole` |
-| 4 — attach | `aws iam attach-role-policy --role-name smp-github-deploy-role --policy-arn arn:aws:iam::820381491134:policy/smp-github-deploy-policy` | `iam:AttachRolePolicy` |
+| 4 — attach | `aws iam attach-role-policy --role-name smp-github-deploy-role --policy-arn arn:aws:iam::820381491134:policy/smp-github-deploy-policy-core` and `...-platform` | `iam:AttachRolePolicy` |
 
 No other AWS API is called by the script. `--print-only` calls
 none of them; it only prints the four create/attach commands.
@@ -351,7 +352,7 @@ projects in the new experience.
    aws sts get-caller-identity
    aws iam list-open-id-connect-providers
    aws iam get-role --role-name smp-github-deploy-role || echo "role not present (expected)"
-   aws iam get-policy --policy-arn arn:aws:iam::820381491134:policy/smp-github-deploy-policy || echo "policy not present (expected)"
+   aws iam get-policy --policy-arn arn:aws:iam::820381491134:policy/smp-github-deploy-policy-core || echo "policy not present (expected)"
    ```
    Copy the exact output / error for the second command. An error
    containing `with an explicit deny in a service control policy`
@@ -401,7 +402,10 @@ projects in the new experience.
 - AWS IAM User Guide, "Create an OpenID Connect (OIDC) identity
   provider in IAM", docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc.html
 - Local files audited: `infrastructure/scripts/setup-github-oidc.sh`,
-  `infrastructure/policies/deploy-role-policy.json`,
+  `infrastructure/policies/deploy-role-policy-core.json` and
+  `deploy-role-policy-platform.json` (split 2026-12-08: the combined
+  policy exceeded AWS's 6,144-character managed-policy quota and
+  `CreatePolicy` failed with `LimitExceeded` on 2026-12-08),
   `infrastructure/policies/github-oidc-trust-policy.json`,
   `.github/workflows/deploy.yml` (Deploy run 47917218822 failed
   at "Configure AWS credentials (OIDC)": "Credentials could not
