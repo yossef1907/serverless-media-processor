@@ -1,5 +1,5 @@
 import { Amplify } from 'aws-amplify';
-import { fetchAuthSession, getCurrentUser, signIn, signOut, signUp } from 'aws-amplify/auth';
+import { fetchAuthSession, getCurrentUser, signIn, signOut, signUp, confirmSignUp, resendSignUpCode } from 'aws-amplify/auth';
 
 /**
  * Cognito configuration — all values come from VITE_ env vars (see .env.example).
@@ -49,6 +49,14 @@ export async function login(email: string, password: string) {
 
 export async function register(email: string, password: string) {
   return signUp({ username: email, password, options: { userAttributes: { email } } });
+}
+
+export async function confirmRegistration(email: string, code: string) {
+  return confirmSignUp({ username: email, confirmationCode: code.trim() });
+}
+
+export async function resendRegistrationCode(email: string) {
+  return resendSignUpCode({ username: email });
 }
 
 export async function logout() {
