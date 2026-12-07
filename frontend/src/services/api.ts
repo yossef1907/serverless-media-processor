@@ -62,8 +62,16 @@ export const api = {
       xhr.open('PUT', uploadUrl);
       xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
       xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };
-      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (${xhr.status})`)));
-      xhr.onerror = () => reject(new Error('Upload failed — network error.'));
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) { resolve(); return; }
+        // Surface S3's own XML error (e.g. SignatureDoesNotMatch,
+        // AccessDenied) instead of just the status code — it names the
+        // exact cause. Without this, browser uploads failed silently
+        // while jobs sat at UPLOADED and S3 stayed empty.
+        const detail = (xhr.responseText || '').replace(/\s+/g, ' ').slice(0, 500);
+        reject(new Error(`Upload to S3 failed (${xhr.status})${detail ? `: ${detail}` : ''}`));
+      };
+      xhr.onerror = () => reject(new Error('Upload failed — network error: the browser could not reach S3 (check CORS / connectivity).'));
       xhr.send(file);
     });
   },
