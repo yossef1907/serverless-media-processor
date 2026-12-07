@@ -5,9 +5,13 @@ The Cognito user id (``sub`` claim) comes from the authorizer context —
 never from the request body. CORS is restricted to ALLOWED_ORIGIN.
 """
 import json
+import logging
+import traceback
 
 from shared import config
 from functions.upload.api import ApiError, route
+
+logger = logging.getLogger(__name__)
 
 
 def _cors_headers() -> dict:
@@ -21,8 +25,10 @@ def _cors_headers() -> dict:
 
 
 def _response(status: int, body: dict) -> dict:
+    # default=str is a safety net so a stray Decimal (DynamoDB Number)
+    # can never turn a successful response into a 500 again.
     return {"statusCode": status, "headers": _cors_headers(),
-            "body": json.dumps(body)}
+            "body": json.dumps(body, default=str)}
 
 
 def _user_id(event: dict):
@@ -61,4 +67,8 @@ def lambda_handler(event, context):
     except ApiError as exc:
         return _response(exc.status, {"error": exc.message})
     except Exception:  # pragma: no cover - defensive
+        # Log the real traceback to CloudWatch — previously this was
+        # swallowed, so a 500 gave no clue in the logs at all.
+        logger.exception("Unhandled error in API handler")
+        traceback.print_exc()
         return _response(500, {"error": "Internal server error"})

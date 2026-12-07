@@ -196,21 +196,34 @@ def retry_job(job_id: str, user_id: str, table=None) -> tuple[int, dict]:
 
 
 def _public_job(item: dict) -> dict:
-    """Job representation returned to the frontend (no internal fields)."""
+    """Job representation returned to the frontend (no internal fields).
+
+    DynamoDB returns Numbers as ``decimal.Decimal`` — cast them to
+    plain ints here, otherwise ``json.dumps`` in the handler raises
+    ``TypeError: Object of type Decimal is not JSON serializable``
+    and every list/get call fails with a 500 (seen live on /jobs).
+    """
+    def _int(value):
+        return int(value) if value is not None else None
+
     return {
         "jobId": item["jobId"],
         "status": item["status"],
         "originalFilename": item.get("originalFilename"),
         "mediaType": item.get("mediaType"),
-        "originalSizeBytes": item.get("originalSizeBytes"),
-        "processedSizeBytes": item.get("processedSizeBytes"),
-        "outputs": item.get("outputs") or [],
+        "originalSizeBytes": _int(item.get("originalSizeBytes")),
+        "processedSizeBytes": _int(item.get("processedSizeBytes")),
+        "outputs": [
+            {**out, "sizeBytes": _int(out.get("sizeBytes"))}
+            if isinstance(out, dict) else out
+            for out in (item.get("outputs") or [])
+        ],
         "errorMessage": item.get("errorMessage"),
         "processingOptions": item.get("processingOptions") or {},
         "createdAt": item.get("createdAt"),
         "updatedAt": item.get("updatedAt"),
         "processingStartedAt": item.get("processingStartedAt"),
-        "processingDurationMs": item.get("processingDurationMs"),
+        "processingDurationMs": _int(item.get("processingDurationMs")),
     }
 
 
