@@ -84,6 +84,8 @@ jobs:
 
       - name: Run backend tests
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
           pip install -r backend/requirements.txt pytest moto
           python -m pytest backend/tests tests -q
 
