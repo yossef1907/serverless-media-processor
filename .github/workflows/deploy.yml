@@ -55,7 +55,11 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment || 'dev' }}
+    # NOTE: do NOT add `environment:` here. GitHub changes the OIDC
+    # token's `sub` claim to `repo:...:environment:<name>` for jobs
+    # that use an environment, and the role trust policy only allows
+    # `repo:...:ref:refs/heads/main` — adding it breaks OIDC auth
+    # with "Not authorized to perform sts:AssumeRoleWithWebIdentity".
     env:
       AWS_REGION: ${{ vars.AWS_REGION || 'eu-north-1' }}
       STACK_NAME: ${{ vars.STACK_NAME || 'smp-media-processor' }}

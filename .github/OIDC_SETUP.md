@@ -176,3 +176,13 @@ What is / is not committed:
    this template and missing, add that one action, scoped to the
    same resource prefix, and note it in the policy header.
 4. Never fix a denial by attaching `AdministratorAccess`.
+5. `Could not assume role with OIDC: Not authorized to perform
+   sts:AssumeRoleWithWebIdentity` with a correct role ARN and
+   secret usually means the token's `sub` claim does not match
+   the trust policy. Jobs that use a GitHub `environment:` get
+   `sub = repo:<owner>/<repo>:environment:<name>` instead of
+   `repo:<owner>/<repo>:ref:refs/heads/main`. This workflow
+   deliberately has no `environment:` on the deploy job for
+   exactly that reason — do not add one without also updating
+   `github-oidc-trust-policy.json` (and the role in AWS) to
+   allow the environment sub.
