@@ -38,7 +38,7 @@ not assume them until the AWS Billing console confirms them.
 | Amazon CloudFront | 5 GB egress; ~5,000 requests | 1 TB egress; 10 M requests / mo (12 mo) | $0.00 | ~$0.43 |
 | Amazon Cognito | < 50,000 MAU | 50,000 MAU | $0.00 | $0.00 |
 | Amazon CloudWatch | 1 dashboard; 2 alarms; ~0.5 GB logs | 10 alarms; logs not free beyond a small allowance | ~$3.20 | ~$3.20 |
-| AWS Budgets / SNS | 1 budget; 1 topic | Budgets free for the first budgets; SNS topic free at this volume | $0.00 | $0.00 |
+| SNS | 1 topic | SNS topic free at this volume | $0.00 | $0.00 |
 | **Total** | **1,000 uploads / mo** | | **~$3.20 / mo** | **~$3.80 / mo** |
 
 ## Why the Free Tier total is not $0.00
@@ -49,13 +49,12 @@ $3.20 in the "within Free Tier" column. This is an honest detail that many
 estimates omit; the dashboard can be deleted after the demonstration (saving
 $3.00/month) and monitoring can rely on alarms and logs alone.
 
-## Budget guardrail
+## Cost control (no template budget)
 
-The SAM template creates an AWS Budget of **$5.00/month** with alerts at 80% of
-actual spend and 100% of forecast spend, delivered to the SNS alerts topic.
-**A budget alert is not a hard spending cap** — it only notifies. At the assumed
-workload the estimated bill (~$3.20–$3.80) sits inside the $5 budget with headroom.
-At 10× the workload the total would still be only a few dollars, because the
+At the team's request, the SAM template creates **no AWS Budget**. Cost
+control is via the AWS Settings spend limit and manual billing checks.
+At the assumed workload the estimated bill is ~$3.20–$3.80/month. At 10×
+the workload the total would still be only a few dollars, because the
 dominant cost is the fixed dashboard, not per-request usage.
 
 ## Cost optimisation (applied in this design)

@@ -38,7 +38,7 @@ Browser (React) → CloudFront (HTTPS) → S3 Frontend
        → Cognito (JWT) → API Gateway → API Lambda → presigned PUT → S3 Original
        → S3 event → SQS (+ DLQ) → Processor Lambda (Pillow/FFmpeg)
        → S3 Processed + DynamoDB Jobs → API GET / presigned download
-CloudWatch dashboard + 2 alarms → SNS; AWS Budgets $5/mo alert; IAM least-privilege per function
+CloudWatch dashboard + 2 alarms → SNS; IAM least-privilege per function
 ```
 
 Defined in `infrastructure/template.yaml` (720 lines, AWS SAM; `cfn-lint` exits 0 with
@@ -52,7 +52,7 @@ Full details: `docs/report/Final_Report.pdf` (11 pages).
 |---|---|
 | Frontend | React 18, TypeScript, Vite, Tailwind CSS, aws-amplify v6, Recharts, lucide-react |
 | Backend | Python 3.12, Boto3, Pillow, FFmpeg (Lambda layer for video) |
-| Cloud | S3, Lambda, SQS + DLQ, DynamoDB, API Gateway, Cognito, CloudFront, CloudWatch, IAM, Budgets, SNS |
+| Cloud | S3, Lambda, SQS + DLQ, DynamoDB, API Gateway, Cognito, CloudFront, CloudWatch, IAM, SNS |
 | IaC / CI-CD | AWS SAM (CloudFormation), GitHub Actions with OIDC (no long-lived keys) |
 | Testing | pytest + moto, vitest, Locust (load-test plan, not yet run — needs deployment) |
 
@@ -167,9 +167,8 @@ Region eu-north-1; assumed workload 1,000 uploads/month, avg 2 MB image.
 Full breakdown: [docs/cost_estimation/COST_ESTIMATE.md](docs/cost_estimation/COST_ESTIMATE.md)
 and report Section 15. Estimated **~$3.20/month within the Free Tier**
 (CloudWatch dashboard $3.00 + alarms are not Free Tier) and **~$3.80/month after
-the Free Tier**. Verify prices at https://calculator.aws/ — prices change and no
-student credits were verified. The template creates a **$5/month AWS Budget**
-(80% actual / 100% forecast alerts) — an alert, **not a hard spending cap**.
+the Free Tier**. Verify prices at https://calculator.aws/ — prices change.
+No template budget is created (removed at the team's request); cost control is via the AWS Settings spend limit and manual billing checks.
 Cost guards: no EC2, no NAT Gateway, no MediaConvert; reserved concurrency 10;
 upload size/duration limits; S3 lifecycle rules; cleanup Lambda dry-run by default.
 

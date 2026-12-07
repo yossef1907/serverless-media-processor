@@ -44,15 +44,13 @@ aws sts get-caller-identity   # must print your Account ID — no secrets shown
 4. Push to `main` — `.github/workflows/deploy.yml` runs tests, then
    `sam deploy`, then syncs the frontend.
 
-## 2. Check the budget guardrail first
+## 2. Check costs first
 
-The template creates a **$5/month AWS Budget** (80% actual / 100%
-forecasted alerts to an SNS topic). A budget alert is **not a hard
-spending cap** — it only notifies. Before deploying, open the AWS
-Billing console and confirm Free Tier eligibility / remaining student
-credits. The architecture avoids NAT Gateways, EC2 and MediaConvert
-entirely; expected Free Tier usage is documented in the report's cost
-section.
+No template budget is created (removed at the team's request). Before
+deploying, open the AWS Billing console / AWS Settings and confirm Free
+Tier eligibility and your spend limit. The architecture avoids NAT
+Gateways, EC2 and MediaConvert entirely; expected Free Tier usage is
+documented in the report's cost section.
 
 ## 3. Deploy the stack
 
@@ -60,7 +58,7 @@ section.
 STACK_NAME=smp-team1 ./infrastructure/scripts/deploy.sh dev
 ```
 
-The script asks for confirmation after the budget reminder, then runs
+The script asks for confirmation after the cost reminder, then runs
 `sam build` and `sam deploy --guided` (first run). Answer the guided
 prompts:
 

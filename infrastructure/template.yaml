@@ -3,7 +3,7 @@ Transform: AWS::Serverless-2016-10-31
 Description: >
   Serverless Media Processor — S3 + CloudFront frontend, Cognito auth,
   API Gateway + Lambda API, SQS + DLQ async processing, DynamoDB jobs,
-  CloudWatch monitoring, $5 budget guardrail. Region: eu-north-1.
+  CloudWatch monitoring. Region: eu-north-1.
 
 # ---------------------------------------------------------------------------
 # Parameters (no secrets, no account IDs; bucket names optional — when left
@@ -36,7 +36,7 @@ Parameters:
   NotificationEmail:
     Type: String
     Default: ""
-    Description: Optional email for alarm/budget notifications (leave empty for none).
+    Description: Optional email for alarm notifications (leave empty for none).
   ProcessorReservedConcurrency:
     Type: Number
     Default: 10
@@ -653,39 +653,6 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertsTopic]
       OKActions: [!Ref AlertsTopic]
-
-  # -------------------------------------------------------------------------
-  # Budgets — $5/month guardrail (alert only; NOT a hard spending cap)
-  # -------------------------------------------------------------------------
-  MonthlyBudget:
-    Type: AWS::Budgets::Budget
-    Properties:
-      Budget:
-        BudgetName: !Sub "${AWS::StackName}-monthly-${Environment}"
-        BudgetLimit: {Amount: 5, Unit: USD}
-        TimeUnit: MONTHLY
-        BudgetType: COST
-        CostTypes:
-          IncludeTax: true
-          IncludeSubscription: true
-          UseBlended: false
-      NotificationsWithSubscribers:
-        - Notification:
-            NotificationType: ACTUAL
-            ComparisonOperator: GREATER_THAN
-            Threshold: 80
-            ThresholdType: PERCENTAGE
-          Subscribers:
-            - SubscriptionType: SNS
-              Address: !Ref AlertsTopic
-        - Notification:
-            NotificationType: FORECASTED
-            ComparisonOperator: GREATER_THAN
-            Threshold: 100
-            ThresholdType: PERCENTAGE
-          Subscribers:
-            - SubscriptionType: SNS
-              Address: !Ref AlertsTopic
 
 Outputs:
   CloudFrontDistributionId:

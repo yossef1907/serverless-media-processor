@@ -316,18 +316,6 @@
     },
     {
       "Action": [
-        "budgets:CreateBudget",
-        "budgets:DeleteBudget",
-        "budgets:DescribeBudget",
-        "budgets:UpdateBudget",
-        "budgets:ViewBudget"
-      ],
-      "Effect": "Allow",
-      "Resource": "arn:aws:budgets::820381491134:budget/smp-media-processor-*",
-      "Sid": "Budgets"
-    },
-    {
-      "Action": [
         "events:PutRule",
         "events:DeleteRule",
         "events:DescribeRule",

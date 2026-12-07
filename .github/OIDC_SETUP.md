@@ -84,7 +84,7 @@ Create a customer-managed policy from
 already filled in), and attach it to the role created in Step 2.
 
 That policy was derived from the actual SAM template
-(`infrastructure/template.yaml`, 22 resources) — see §4. It allows
+(infrastructure/template.yaml, 21 resources) — see §4. It allows
 only the actions CloudFormation/SAM need to create, update and delete
 this one stack (`smp-media-processor`, `eu-north-1`), plus the
 frontend `s3 sync` and CloudFront invalidation the workflow runs.
@@ -111,8 +111,7 @@ Do not treat any URL as live until that verification passes.
 
 ## 4. AWS services and IAM actions required by the deployment
 
-Derived from `infrastructure/template.yaml`. Full list (151 unique
-actions, 27 statements) is in `deploy-role-policy.json`; summary:
+Derived from `infrastructure/template.yaml`. Full list (146 unique actions, 26 statements) is in `deploy-role-policy.json`; summary:
 
 | AWS service | Why the deploy role needs it | Key actions |
 |---|---|---|
@@ -128,7 +127,6 @@ actions, 27 statements) is in `deploy-role-policy.json`; summary:
 | CloudWatch Logs | Lambda log groups | Create/DeleteLogGroup, PutRetentionPolicy |
 | CloudWatch | Dashboard + 2 alarms | Put/Delete/GetDashboard, Put/DeleteMetricAlarm, DescribeAlarms |
 | SNS | Alerts topic + email subscription | Create/DeleteTopic, Get/SetTopicAttributes, Subscribe/Unsubscribe |
-| Budgets | $5/month budget (alert only, not a cap) | Create/Delete/Describe/Update/ViewBudget |
 | EventBridge | Daily cleanup schedule rule | Put/DeleteRule, Put/RemoveTargets, DescribeRule |
 | STS | Identity check | GetCallerIdentity |
 

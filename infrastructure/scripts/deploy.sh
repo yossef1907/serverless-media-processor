@@ -4,9 +4,9 @@
 # Prerequisites:
 #   - AWS CLI + SAM CLI installed, `aws sts get-caller-identity` working
 #   - A lowercase, short stack name (it becomes part of S3 bucket names)
-#   - Free Tier / student credits available; budget alert ($5) is created
-#     by the template itself, but a budget alert is NOT a hard spending cap
-#     — check the AWS Billing console after deploy.
+#   - Free Tier available; no template budget is created (removed at the
+#     team's request) — check the AWS Billing console / AWS Settings
+#     spend limit after deploy.
 #   - ffmpeg/ffprobe Lambda layer for video processing (see
 #     docs/deployment/DEPLOYMENT_GUIDE.md step 6); image-only processing
 #     works without it.
@@ -28,11 +28,10 @@ echo "== AWS identity (no secrets printed) =="
 aws sts get-caller-identity --query 'Account' --output text
 echo "Region: $REGION | Stack: $STACK_NAME | Environment: $ENVIRONMENT"
 
-echo "== Budget check reminder =="
-echo "The template creates a \$5/month AWS Budget with 80% (actual) and"
-echo "100% (forecasted) alerts. It does NOT stop spending automatically."
-echo "Review expected costs in docs/cost_estimation (or the report) and"
-echo "confirm you are inside Free Tier / student credits before continuing."
+echo "== Cost check reminder =="
+echo "No template budget is created. Review expected costs in"
+echo "docs/cost_estimation (or the report) and confirm you are inside"
+echo "Free Tier before continuing."
 read -r -p "Continue with deployment? [y/N] " answer
 case "$answer" in
   y|Y) ;;

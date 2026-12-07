@@ -306,8 +306,8 @@ before starting.
 
 These are the permissions the **caller** (the human running the
 script in CloudShell / a terminal) needs. They are in addition to
-the permissions the **deploy role** will later have (151 actions,
-27 statements, 15 services — see
+the permissions the **deploy role** will later have (146 actions,
+26 statements, 14 services — see
 `infrastructure/policies/deploy-role-policy.json`).
 
 From a line-by-line audit of `setup-github-oidc.sh`:

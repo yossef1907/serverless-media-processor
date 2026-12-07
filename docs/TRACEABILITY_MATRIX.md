@@ -17,7 +17,7 @@ provide AWS credentials or GitHub OIDC, then run
 | Requirement | Implementation | Verification evidence | Status |
 |---|---|---|---|
 | Public deployment (Req 1) | CloudFront + S3 frontend hosting defined in `infrastructure/template.yaml`; deploy script + guide ready | **None — no public URL exists.** Template validated only (cfn-lint exit 0). | **Blocked** |
-| 3+ cloud services (Req 2) | 11 AWS services in the SAM template: S3, Lambda, SQS+DLQ, DynamoDB, API Gateway, Cognito, CloudFront, CloudWatch, IAM, Budgets, SNS | `infrastructure/template.yaml` (720 lines); report §7 | Completed |
+| 3+ cloud services (Req 2) | 10 AWS services in the SAM template: S3, Lambda, SQS+DLQ, DynamoDB, API Gateway, Cognito, CloudFront, CloudWatch, IAM, SNS | `infrastructure/template.yaml` (690 lines); report §7 | Completed |
 | Authentication (Req 3a) | Cognito User Pool + app client; API Gateway Cognito authorizer; JWT on every route; per-user isolation by Cognito `sub` | Code: `backend/functions/upload/api.py`, `frontend/src` (aws-amplify); security tests in `tests/security/` (part of the 83 passing tests) | Completed (code); live login test **Blocked** (no deployment) |
 | Encryption in transit (Req 3b) | HTTPS via CloudFront + API Gateway; no HTTP endpoint published | `infrastructure/template.yaml` (CloudFront distribution, API stage) | Completed (code) |
 | Encryption at rest (Req 3c) | S3 SSE (AES-256, AWS-managed keys) on all buckets; DynamoDB encryption at rest; SQS encryption | `infrastructure/template.yaml` BucketEncryption / DynamoDB defaults | Completed (code) |
@@ -27,7 +27,7 @@ provide AWS credentials or GitHub OIDC, then run
 | Load testing (Req 4) | Locust plan `tests/performance/locustfile.py` (20 jobs max, 5 users, 5 min) | **No results — not run.** Plan file only. | **Blocked** |
 | Monitoring — CloudWatch dashboard (Req 5) | Dashboard `<stack>-monitoring-<env>` defined in the SAM template (Lambda, SQS, DynamoDB widgets) | Template only; **no screenshot exists** | Partially Completed (defined, not verified live) |
 | Alerting — CloudWatch alarms (Req 5) | 2 alarms: processor errors (≥1/5 min), queue backlog (oldest message > 300 s) → SNS topic | Template only; verification procedure in `docs/deployment/DEPLOYMENT_GUIDE.md` §7; **no verified alarm state** | Partially Completed (defined, not verified live) |
-| Automation — IaC (Req 6) | AWS SAM `infrastructure/template.yaml` (720 lines, 20+ resources) | `cfn-lint` exit 0, no findings — `FINAL_DELIVERY/testing_evidence/cfn-lint-2026-12-07.log` | Completed |
+| Automation — IaC (Req 6) | AWS SAM `infrastructure/template.yaml` (690 lines, 21 resources) | `cfn-lint` exit 0, no findings — `FINAL_DELIVERY/testing_evidence/cfn-lint-2026-12-07.log` | Completed |
 | Automation — CI/CD (Req 6) | `.github/workflows/ci.yml` (tests + lint + build) and `deploy.yml` (OIDC → sam deploy → S3 sync) | Workflow files; CI runs on push/PR (GitHub connection not yet made — see handover) | Completed (code); pipeline execution **Blocked** (no GitHub repo connected) |
 | Academic report (Req 7) | `docs/report/Final_Report.docx` + `.pdf`, 11 pages, all 24 sections, placeholders for team details (nothing invented) | PDF page count verified with `pdfinfo`: 11 pages | Completed |
 | Presentation | `docs/presentation/Final_Presentation.pptx`, 13 slides | Read-back verified with python-pptx: 13 slides | Completed |
