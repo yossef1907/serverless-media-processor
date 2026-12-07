@@ -16,7 +16,7 @@
         "cloudformation:ListStackResources"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:cloudformation:eu-central-1:<AWS_ACCOUNT_ID>:stack/smp-media-processor/*",
+      "Resource": "arn:aws:cloudformation:eu-central-1:820381491134:stack/smp-media-processor/*",
       "Sid": "CloudFormationStackScoped"
     },
     {
@@ -45,8 +45,8 @@
       ],
       "Effect": "Allow",
       "Resource": [
-        "arn:aws:s3:::aws-sam-cli-managed-default-<AWS_ACCOUNT_ID>-eu-central-1",
-        "arn:aws:s3:::aws-sam-cli-managed-default-<AWS_ACCOUNT_ID>-eu-central-1/*"
+        "arn:aws:s3:::aws-sam-cli-managed-default-820381491134-eu-central-1",
+        "arn:aws:s3:::aws-sam-cli-managed-default-820381491134-eu-central-1/*"
       ],
       "Sid": "S3SamManagedArtifactsBucket"
     },
@@ -104,7 +104,7 @@
         "iam:PassRole"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:iam::<AWS_ACCOUNT_ID>:role/smp-media-processor-*",
+      "Resource": "arn:aws:iam::820381491134:role/smp-media-processor-*",
       "Sid": "IamLambdaExecutionRoles"
     },
     {
@@ -136,7 +136,7 @@
         "lambda:ListTags"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:lambda:eu-central-1:<AWS_ACCOUNT_ID>:function:smp-media-processor-*",
+      "Resource": "arn:aws:lambda:eu-central-1:820381491134:function:smp-media-processor-*",
       "Sid": "LambdaFunctions"
     },
     {
@@ -170,7 +170,7 @@
         "sqs:UntagQueue"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:sqs:eu-central-1:<AWS_ACCOUNT_ID>:smp-media-processor-*",
+      "Resource": "arn:aws:sqs:eu-central-1:820381491134:smp-media-processor-*",
       "Sid": "SqsQueues"
     },
     {
@@ -191,7 +191,7 @@
         "dynamodb:UntagResource"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:dynamodb:eu-central-1:<AWS_ACCOUNT_ID>:table/smp-media-processor-*",
+      "Resource": "arn:aws:dynamodb:eu-central-1:820381491134:table/smp-media-processor-*",
       "Sid": "DynamoDBJobsTable"
     },
     {
@@ -214,7 +214,7 @@
         "cognito-idp:UntagResource"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:cognito-idp:eu-central-1:<AWS_ACCOUNT_ID>:userpool/eu-central-1_*",
+      "Resource": "arn:aws:cognito-idp:eu-central-1:820381491134:userpool/eu-central-1_*",
       "Sid": "CognitoUserPool"
     },
     {
@@ -241,8 +241,8 @@
       ],
       "Effect": "Allow",
       "Resource": [
-        "arn:aws:cloudfront::<AWS_ACCOUNT_ID>:distribution/*",
-        "arn:aws:cloudfront::<AWS_ACCOUNT_ID>:origin-access-control/*"
+        "arn:aws:cloudfront::820381491134:distribution/*",
+        "arn:aws:cloudfront::820381491134:origin-access-control/*"
       ],
       "Sid": "CloudFrontDistributionAndOac"
     },
@@ -261,7 +261,7 @@
         "logs:ListTagsLogGroup"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:logs:eu-central-1:<AWS_ACCOUNT_ID>:log-group:/aws/lambda/smp-media-processor-*",
+      "Resource": "arn:aws:logs:eu-central-1:820381491134:log-group:/aws/lambda/smp-media-processor-*",
       "Sid": "CloudWatchLogsLambda"
     },
     {
@@ -280,8 +280,8 @@
       ],
       "Effect": "Allow",
       "Resource": [
-        "arn:aws:cloudwatch::<AWS_ACCOUNT_ID>:dashboard/smp-media-processor-*",
-        "arn:aws:cloudwatch:eu-central-1:<AWS_ACCOUNT_ID>:alarm:smp-media-processor-*"
+        "arn:aws:cloudwatch::820381491134:dashboard/smp-media-processor-*",
+        "arn:aws:cloudwatch:eu-central-1:820381491134:alarm:smp-media-processor-*"
       ],
       "Sid": "CloudWatchDashboardAndAlarms"
     },
@@ -305,7 +305,7 @@
         "sns:TagResource"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:sns:eu-central-1:<AWS_ACCOUNT_ID>:smp-media-processor-*",
+      "Resource": "arn:aws:sns:eu-central-1:820381491134:smp-media-processor-*",
       "Sid": "SnsAlertsTopic"
     },
     {
@@ -323,7 +323,7 @@
         "budgets:ViewBudget"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:budgets::<AWS_ACCOUNT_ID>:budget/smp-media-processor-*",
+      "Resource": "arn:aws:budgets::820381491134:budget/smp-media-processor-*",
       "Sid": "Budgets"
     },
     {
@@ -337,7 +337,7 @@
         "events:TagResource"
       ],
       "Effect": "Allow",
-      "Resource": "arn:aws:events:eu-central-1:<AWS_ACCOUNT_ID>:rule/smp-media-processor-*",
+      "Resource": "arn:aws:events:eu-central-1:820381491134:rule/smp-media-processor-*",
       "Sid": "EventBridgeCleanupRule"
     },
     {

@@ -13,14 +13,17 @@ in the AWS console, before the first push to `main`.**
 | Stack name | `smp-media-processor` |
 | AWS Region | `eu-central-1` |
 | IaC | AWS SAM only (`infrastructure/template.yaml`) — **no Terraform** |
-| GitHub owner | **`<GITHUB_OWNER>` — NOT YET KNOWN. Do not guess it.** |
+| GitHub owner | `yossef1907` |
+| Repository URL | `https://github.com/yossef1907/serverless-media-processor` |
+| AWS account ID | `820381491134` |
+| Deploy role (suggested name) | `smp-github-deploy-role` |
+| Deploy role ARN (once created) | `arn:aws:iam::820381491134:role/smp-github-deploy-role` |
 
-No GitHub username for Yossef is on file, and this repository has no
-remote yet, so the owner cannot be stated as fact. Fill in
-`<GITHUB_OWNER>` with the exact GitHub username / organisation that
-owns the repository, everywhere it appears below, before creating the
-role. The trust policy will only accept runs from
-`repo:<GITHUB_OWNER>/serverless-media-processor:ref:refs/heads/main`.
+Owner and account ID were supplied by Yossef on 2026-12-07 and are
+already filled into the trust policy and deploy policy below — no
+placeholders remain in those files. The trust policy will only accept
+runs from
+`repo:yossef1907/serverless-media-processor:ref:refs/heads/main`.
 
 ## 2. What the workflow does (`.github/workflows/deploy.yml`)
 
@@ -60,9 +63,9 @@ Identity provider: `token.actions.githubusercontent.com`,
 Audience: `sts.amazonaws.com`.
 
 Trust policy — use
-`infrastructure/policies/github-oidc-trust-policy.json`, replacing
-`<AWS_ACCOUNT_ID>` with your 12-digit account ID and `<GITHUB_OWNER>`
-with the repository owner. The `sub` condition pins the role to the
+`infrastructure/policies/github-oidc-trust-policy.json` as-is (owner
+and account ID already filled in). Name the role
+`smp-github-deploy-role`. The `sub` condition pins the role to the
 `main` branch of this one repository only.
 
 Do **not** attach `AdministratorAccess` or any AWS managed deploy
@@ -70,12 +73,11 @@ policy.
 
 ### Step 3 — Attach the least-privilege policy
 Create a customer-managed policy from
-`infrastructure/policies/deploy-role-policy.json`, replacing every
-`<AWS_ACCOUNT_ID>` with your account ID, and attach it to the role
-created in Step 2.
+`infrastructure/policies/deploy-role-policy.json` as-is (account ID
+already filled in), and attach it to the role created in Step 2.
 
 That policy was derived from the actual SAM template
-(`infrastructure/template.yaml`, 23 resources) — see §4. It allows
+(`infrastructure/template.yaml`, 22 resources) — see §4. It allows
 only the actions CloudFormation/SAM need to create, update and delete
 this one stack (`smp-media-processor`, `eu-central-1`), plus the
 frontend `s3 sync` and CloudFront invalidation the workflow runs.
@@ -86,7 +88,7 @@ resource prefix in the policy to match the new stack name.
 Create the GitHub repository (see §5), then in
 Settings → Secrets and variables → Actions:
 - Secret: `AWS_DEPLOY_ROLE_ARN` =
-  `arn:aws:iam::<AWS_ACCOUNT_ID>:role/<deploy-role-name>`
+  `arn:aws:iam::820381491134:role/smp-github-deploy-role`
 - Variable: `AWS_REGION` = `eu-central-1`
 - Variable: `STACK_NAME` = `smp-media-processor`
 - Variable: `ALLOWED_ORIGIN` = `http://localhost:5173` for the
@@ -134,15 +136,14 @@ for list/describe actions that AWS does not allow scoping
 
 ## 5. Publishing the repository to GitHub
 
-From the project root (git is initialised locally; no remote is set
-yet — adding a remote needs the owner in §1):
+From the project root (git is initialised locally; the remote is
+already set to `https://github.com/yossef1907/serverless-media-processor.git`):
 
 ```bash
 git status            # clean tree expected (see .gitignore)
-git log --oneline     # initial commit: "Initial commit: Serverless Media Processor (SAM + OIDC)"
-# After creating the empty repo on GitHub (no README/license — the
-# repo already has them):
-git remote add origin https://github.com/<GITHUB_OWNER>/serverless-media-processor.git
+git log --oneline     # 3 commits on main
+# Create the EMPTY repo on GitHub first (no README/license — the
+# repo already has them), then push (needs your GitHub sign-in):
 git push -u origin main
 ```
 

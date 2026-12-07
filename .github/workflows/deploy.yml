@@ -14,7 +14,7 @@ name: Deploy
 #                       NO AdministratorAccess)
 #
 # Required GitHub settings (repo > Settings):
-#   Secret:   AWS_DEPLOY_ROLE_ARN  — arn:aws:iam::<account-id>:role/<deploy-role-name>
+#   Secret:   AWS_DEPLOY_ROLE_ARN  — arn:aws:iam::820381491134:role/smp-github-deploy-role
 #   Variable: AWS_REGION           — eu-central-1 (default if unset)
 #   Variable: STACK_NAME           — smp-media-processor (default if unset)
 #   Variable: ALLOWED_ORIGIN       — http://localhost:5173 on the FIRST deploy,

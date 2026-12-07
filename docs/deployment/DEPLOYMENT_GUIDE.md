@@ -30,12 +30,14 @@ aws sts get-caller-identity   # must print your Account ID — no secrets shown
 
 1. In AWS IAM, create an OIDC identity provider for
    `token.actions.githubusercontent.com` (audience `sts.amazonaws.com`).
-2. Create a role with trust policy allowing
-   `repo:<owner>/<repo>:ref:refs/heads/main` and attach the
-   least-privilege policy in
+2. Create a role named `smp-github-deploy-role` with the trust policy
+   in `infrastructure/policies/github-oidc-trust-policy.json`
+   (`repo:yossef1907/serverless-media-processor:ref:refs/heads/main`)
+   and attach the least-privilege policy in
    `infrastructure/policies/deploy-role-policy.json`
-   (replace `<account-id>` with your real account ID).
-3. In the GitHub repo, add secret `AWS_DEPLOY_ROLE_ARN` (the role ARN)
+   (owner `yossef1907` and account `820381491134` already filled in).
+3. In the GitHub repo, add secret `AWS_DEPLOY_ROLE_ARN` =
+   `arn:aws:iam::820381491134:role/smp-github-deploy-role`
    and variables `AWS_REGION=eu-central-1`,
    `STACK_NAME=smp-media-processor`, `ALLOWED_ORIGIN=<CloudFront URL
    after first deploy>`.
