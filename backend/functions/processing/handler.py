@@ -42,6 +42,12 @@ def _parse_record(record: dict) -> dict:
         return {"jobId": payload["jobId"], "userId": payload.get("userId"),
                 "bucket": payload.get("bucket") or config.ORIGINAL_BUCKET,
                 "key": payload["key"]}
+    # S3 sends a s3:TestEvent message when a bucket notification is
+    # first configured — it is not a real upload; ignore it instead
+    # of failing, retrying 3x and landing in the DLQ (seen live).
+    if isinstance(payload, dict) and payload.get("Event") == "s3:TestEvent":
+        return {"jobId": "", "userId": "", "bucket": "", "key": "",
+                "test_event": True}
     # S3 event notification delivered via SQS.
     records = payload.get("Records") or []
     if records and records[0].get("s3"):
@@ -61,6 +67,8 @@ def _parse_record(record: dict) -> dict:
 
 
 def _process_one(msg: dict) -> None:
+    if msg.get("test_event"):
+        return  # S3 notification test message — nothing to process
     job_id, user_id = msg["jobId"], msg["userId"]
     job = jobs.get_job(job_id)
     if job is None:
