@@ -20,6 +20,7 @@ import json
 import os
 import shutil
 import tempfile
+import urllib.parse
 
 from shared import config, jobs
 from shared.s3util import get_object_bytes, put_object_bytes
@@ -45,7 +46,12 @@ def _parse_record(record: dict) -> dict:
     records = payload.get("Records") or []
     if records and records[0].get("s3"):
         s3 = records[0]["s3"]
-        key = s3["object"]["key"].replace("%2F", "/").replace("+", " ")
+        # S3 URL-encodes the key (spaces as %20 or +, slashes as %2F).
+        # The old hand-rolled replace only handled %2F and +, so a
+        # filename with spaces (e.g. "Suez Canal ... .png") kept its
+        # %20s and the later S3 GetObject looked for a key that does
+        # not exist. unquote_plus decodes all of them.
+        key = urllib.parse.unquote_plus(s3["object"]["key"])
         parts = key.split("/")
         # uploads/<userId>/<jobId>/<filename>
         if len(parts) >= 4 and parts[0] == "uploads":
