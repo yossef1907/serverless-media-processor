@@ -43,10 +43,17 @@ echo "== Build =="
 sam build --template-file "$ROOT/infrastructure/template.yaml"
 
 echo "== Deploy (guided on first run) =="
+# NOTE: `sam deploy --parameter-overrides` takes Key=Value pairs, NOT a
+# file:// JSON document. Convert infrastructure/parameters/<env>.json
+# (CloudFormation ParameterKey/ParameterValue format) to Key=Value pairs,
+# skipping empty values so SAM uses the template defaults for them.
+PARAMS=""
 if [ -f "$ROOT/infrastructure/parameters/${ENVIRONMENT}.json" ]; then
-  PARAMS="--parameter-overrides file://$ROOT/infrastructure/parameters/${ENVIRONMENT}.json"
-else
-  PARAMS=""
+  PARAMS=$(python3 -c "
+import json, sys
+params = json.load(open(sys.argv[1]))
+print(' '.join(f\"{p['ParameterKey']}={p['ParameterValue']}\" for p in params if p.get('ParameterValue')))
+" "$ROOT/infrastructure/parameters/${ENVIRONMENT}.json")
 fi
 # shellcheck disable=SC2086
 sam deploy \
@@ -54,7 +61,7 @@ sam deploy \
   --region "$REGION" \
   --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND \
   --resolve-s3 \
-  $PARAMS \
+  --parameter-overrides $PARAMS \
   ${SAM_DEPLOY_ARGS:-}
 
 echo "== Outputs =="

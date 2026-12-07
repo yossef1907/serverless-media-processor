@@ -119,6 +119,8 @@ def test_no_credentials_in_source():
             + list(root.rglob("*.yml")) + list(root.rglob("*.json")):
         if ".git" in path.parts or "node_modules" in path.parts:
             continue
+        if ".aws-sam" in path.parts or "FINAL_DELIVERY" in path.parts:
+            continue  # SAM build output / handover copy of the same source
         if "tests/security" in str(path):
             continue  # this file itself contains the markers as search terms
         text = path.read_text(errors="ignore")
