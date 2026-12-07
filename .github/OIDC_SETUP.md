@@ -50,6 +50,13 @@ runs from
 
 ## 3. AWS setup (do once, in the AWS console — ~10 minutes)
 
+Faster alternative (same steps, same files, no console clicking): from a
+terminal signed in to AWS account `820381491134`, run
+`bash infrastructure/scripts/setup-github-oidc.sh` — it verifies the
+account first, skips anything already created, and prints the role ARN.
+Use `--print-only` to review the exact AWS CLI commands before running
+them. The console steps below do exactly the same thing.
+
 ### Step 1 — Create the OIDC identity provider
 IAM → Identity providers → Add provider → OpenID Connect:
 - Provider URL: `https://token.actions.githubusercontent.com`
