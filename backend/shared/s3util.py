@@ -1,0 +1,81 @@
+"""S3 helpers: presigned upload/download URLs and object helpers.
+
+Uploads go directly from the browser to S3 via presigned PUT URLs so
+large media never passes through the API Lambda. Downloads use
+short-lived presigned GET URLs (default 1 h). No credentials are ever
+exposed to the frontend.
+"""
+import boto3
+from botocore.exceptions import ClientError
+
+from shared import config
+
+
+def s3_client(region_name=None):
+    return boto3.client("s3", region_name=region_name or config.AWS_REGION)
+
+
+def presigned_put_url(bucket: str, key: str, content_type: str,
+                      expires_in: int = None) -> str:
+    """Presigned PUT URL for a direct browser upload to S3."""
+    client = s3_client()
+    return client.generate_presigned_url(
+        "put_object",
+        Params={"Bucket": bucket, "Key": key, "ContentType": content_type},
+        ExpiresIn=expires_in or config.PRESIGNED_URL_EXPIRY_SECONDS,
+    )
+
+
+def presigned_get_url(bucket: str, key: str,
+                      expires_in: int = None,
+                      filename: str | None = None) -> str:
+    """Short-lived presigned GET URL for downloading a processed file."""
+    params = {"Bucket": bucket, "Key": key}
+    if filename:
+        params["ResponseContentDisposition"] = (
+            f'attachment; filename="{filename}"')
+    return s3_client().generate_presigned_url(
+        "get_object",
+        Params=params,
+        ExpiresIn=expires_in or config.PRESIGNED_URL_EXPIRY_SECONDS,
+    )
+
+
+def object_exists(bucket: str, key: str) -> bool:
+    try:
+        s3_client().head_object(Bucket=bucket, Key=key)
+        return True
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") == "404":
+            return False
+        raise
+
+
+def get_object_bytes(bucket: str, key: str) -> bytes:
+    return s3_client().get_object(Bucket=bucket, Key=key)["Body"].read()
+
+
+def put_object_bytes(bucket: str, key: str, data: bytes,
+                     content_type: str) -> None:
+    s3_client().put_object(Bucket=bucket, Key=key, Body=data,
+                           ContentType=content_type,
+                           ServerSideEncryption="AES256")
+
+
+def delete_object(bucket: str, key: str) -> None:
+    s3_client().delete_object(Bucket=bucket, Key=key)
+
+
+def list_keys(bucket: str, prefix: str) -> list[str]:
+    """All keys under a prefix (paginated)."""
+    client = s3_client()
+    keys, token = [], None
+    while True:
+        kwargs = {"Bucket": bucket, "Prefix": prefix}
+        if token:
+            kwargs["ContinuationToken"] = token
+        page = client.list_objects_v2(**kwargs)
+        keys.extend(obj["Key"] for obj in page.get("Contents", []))
+        if not page.get("IsTruncated"):
+            return keys
+        token = page.get("NextContinuationToken")

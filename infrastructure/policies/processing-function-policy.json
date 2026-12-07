@@ -1,0 +1,49 @@
+{
+  "Statement": [
+    {
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "<JobsTableArn>"
+      ],
+      "Sid": "JobsTableAccess"
+    },
+    {
+      "Action": [
+        "s3:GetObject"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "<OriginalBucketArn>/uploads/*"
+      ],
+      "Sid": "ReadOriginals"
+    },
+    {
+      "Action": [
+        "s3:PutObject"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "<ProcessedBucketArn>/processed/*"
+      ],
+      "Sid": "WriteProcessed"
+    },
+    {
+      "Action": [
+        "sqs:ReceiveMessage",
+        "sqs:DeleteMessage",
+        "sqs:GetQueueAttributes"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "<ProcessingQueueArn>"
+      ],
+      "Sid": "ConsumeQueue"
+    }
+  ],
+  "Version": "2012-10-17"
+}

@@ -1,0 +1,10 @@
+```mermaid
+flowchart TB
+    A["SQS message received"] --> B["Validate type / MIME / size / filename"]
+    B --> C["DynamoDB: PENDING → PROCESSING<br/>(idempotent by jobId)"]
+    C --> D["Process image (Pillow) or video (ffmpeg)"]
+    D --> E["Write outputs to S3 Processed"]
+    E --> F["DynamoDB: COMPLETED<br/>(sizes, duration, outputs)"]
+    D -.->|error| G["FAILED → RETRYING (SQS redelivery)"]
+    G -.->|after 3 tries| H["Dead-letter queue"]
+```

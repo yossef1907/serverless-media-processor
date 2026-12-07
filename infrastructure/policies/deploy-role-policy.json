@@ -1,0 +1,351 @@
+{
+  "Statement": [
+    {
+      "Action": [
+        "cloudformation:CreateChangeSet",
+        "cloudformation:ExecuteChangeSet",
+        "cloudformation:DescribeChangeSet",
+        "cloudformation:DeleteChangeSet",
+        "cloudformation:CreateStack",
+        "cloudformation:UpdateStack",
+        "cloudformation:DeleteStack",
+        "cloudformation:DescribeStacks",
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:DescribeStackResources",
+        "cloudformation:GetTemplateSummary",
+        "cloudformation:ListStackResources"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:cloudformation:eu-central-1:<AWS_ACCOUNT_ID>:stack/smp-media-processor/*",
+      "Sid": "CloudFormationStackScoped"
+    },
+    {
+      "Action": [
+        "cloudformation:ValidateTemplate",
+        "cloudformation:ListStacks"
+      ],
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "CloudFormationGlobalReadOnly"
+    },
+    {
+      "Action": [
+        "s3:CreateBucket",
+        "s3:GetBucketLocation",
+        "s3:GetBucketPolicy",
+        "s3:PutBucketPolicy",
+        "s3:GetBucketEncryption",
+        "s3:PutBucketEncryption",
+        "s3:GetBucketVersioning",
+        "s3:PutBucketVersioning",
+        "s3:ListBucket",
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "arn:aws:s3:::aws-sam-cli-managed-default-<AWS_ACCOUNT_ID>-eu-central-1",
+        "arn:aws:s3:::aws-sam-cli-managed-default-<AWS_ACCOUNT_ID>-eu-central-1/*"
+      ],
+      "Sid": "S3SamManagedArtifactsBucket"
+    },
+    {
+      "Action": [
+        "s3:CreateBucket",
+        "s3:DeleteBucket",
+        "s3:GetBucketLocation",
+        "s3:GetBucketPolicy",
+        "s3:PutBucketPolicy",
+        "s3:DeleteBucketPolicy",
+        "s3:GetBucketEncryption",
+        "s3:PutBucketEncryption",
+        "s3:GetBucketVersioning",
+        "s3:PutBucketVersioning",
+        "s3:GetBucketLifecycleConfiguration",
+        "s3:PutBucketLifecycleConfiguration",
+        "s3:GetBucketCors",
+        "s3:PutBucketCors",
+        "s3:GetBucketNotification",
+        "s3:PutBucketNotification",
+        "s3:GetPublicAccessBlock",
+        "s3:PutPublicAccessBlock",
+        "s3:ListBucket",
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "arn:aws:s3:::smp-media-processor-*",
+        "arn:aws:s3:::smp-media-processor-*/*"
+      ],
+      "Sid": "S3StackBuckets"
+    },
+    {
+      "Action": "s3:ListAllMyBuckets",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "S3ListAllBucketsForSamResolve"
+    },
+    {
+      "Action": [
+        "iam:CreateRole",
+        "iam:DeleteRole",
+        "iam:GetRole",
+        "iam:GetRolePolicy",
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy",
+        "iam:ListRolePolicies",
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy",
+        "iam:TagRole",
+        "iam:UntagRole",
+        "iam:PassRole"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:iam::<AWS_ACCOUNT_ID>:role/smp-media-processor-*",
+      "Sid": "IamLambdaExecutionRoles"
+    },
+    {
+      "Action": [
+        "iam:GetPolicy",
+        "iam:GetPolicyVersion",
+        "iam:ListPolicyVersions"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
+      "Sid": "IamReadManagedLambdaPolicy"
+    },
+    {
+      "Action": [
+        "lambda:CreateFunction",
+        "lambda:DeleteFunction",
+        "lambda:GetFunction",
+        "lambda:GetFunctionConfiguration",
+        "lambda:UpdateFunctionCode",
+        "lambda:UpdateFunctionConfiguration",
+        "lambda:AddPermission",
+        "lambda:RemovePermission",
+        "lambda:GetPolicy",
+        "lambda:PublishVersion",
+        "lambda:PutFunctionConcurrency",
+        "lambda:DeleteFunctionConcurrency",
+        "lambda:TagResource",
+        "lambda:UntagResource",
+        "lambda:ListTags"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:lambda:eu-central-1:<AWS_ACCOUNT_ID>:function:smp-media-processor-*",
+      "Sid": "LambdaFunctions"
+    },
+    {
+      "Action": "lambda:ListFunctions",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "LambdaListFunctions"
+    },
+    {
+      "Action": [
+        "apigateway:GET",
+        "apigateway:POST",
+        "apigateway:PUT",
+        "apigateway:PATCH",
+        "apigateway:DELETE"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:apigateway:eu-central-1::/*",
+      "Sid": "ApiGatewayRestApi"
+    },
+    {
+      "Action": [
+        "sqs:CreateQueue",
+        "sqs:DeleteQueue",
+        "sqs:GetQueueAttributes",
+        "sqs:SetQueueAttributes",
+        "sqs:GetQueueUrl",
+        "sqs:AddPermission",
+        "sqs:RemovePermission",
+        "sqs:TagQueue",
+        "sqs:UntagQueue"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:sqs:eu-central-1:<AWS_ACCOUNT_ID>:smp-media-processor-*",
+      "Sid": "SqsQueues"
+    },
+    {
+      "Action": "sqs:ListQueues",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "SqsListQueues"
+    },
+    {
+      "Action": [
+        "dynamodb:CreateTable",
+        "dynamodb:DeleteTable",
+        "dynamodb:DescribeTable",
+        "dynamodb:UpdateTable",
+        "dynamodb:DescribeContinuousBackups",
+        "dynamodb:UpdateContinuousBackups",
+        "dynamodb:TagResource",
+        "dynamodb:UntagResource"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:dynamodb:eu-central-1:<AWS_ACCOUNT_ID>:table/smp-media-processor-*",
+      "Sid": "DynamoDBJobsTable"
+    },
+    {
+      "Action": "dynamodb:ListTables",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "DynamoDBListTables"
+    },
+    {
+      "Action": [
+        "cognito-idp:CreateUserPool",
+        "cognito-idp:DeleteUserPool",
+        "cognito-idp:DescribeUserPool",
+        "cognito-idp:UpdateUserPool",
+        "cognito-idp:CreateUserPoolClient",
+        "cognito-idp:DeleteUserPoolClient",
+        "cognito-idp:DescribeUserPoolClient",
+        "cognito-idp:UpdateUserPoolClient",
+        "cognito-idp:TagResource",
+        "cognito-idp:UntagResource"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:cognito-idp:eu-central-1:<AWS_ACCOUNT_ID>:userpool/eu-central-1_*",
+      "Sid": "CognitoUserPool"
+    },
+    {
+      "Action": "cognito-idp:ListUserPools",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "CognitoListUserPools"
+    },
+    {
+      "Action": [
+        "cloudfront:CreateDistribution",
+        "cloudfront:DeleteDistribution",
+        "cloudfront:GetDistribution",
+        "cloudfront:GetDistributionConfig",
+        "cloudfront:UpdateDistribution",
+        "cloudfront:CreateOriginAccessControl",
+        "cloudfront:DeleteOriginAccessControl",
+        "cloudfront:GetOriginAccessControl",
+        "cloudfront:UpdateOriginAccessControl",
+        "cloudfront:CreateInvalidation",
+        "cloudfront:GetInvalidation",
+        "cloudfront:ListInvalidations",
+        "cloudfront:TagResource"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "arn:aws:cloudfront::<AWS_ACCOUNT_ID>:distribution/*",
+        "arn:aws:cloudfront::<AWS_ACCOUNT_ID>:origin-access-control/*"
+      ],
+      "Sid": "CloudFrontDistributionAndOac"
+    },
+    {
+      "Action": "cloudfront:ListDistributions",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "CloudFrontListDistributions"
+    },
+    {
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:DeleteLogGroup",
+        "logs:PutRetentionPolicy",
+        "logs:TagLogGroup",
+        "logs:ListTagsLogGroup"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:logs:eu-central-1:<AWS_ACCOUNT_ID>:log-group:/aws/lambda/smp-media-processor-*",
+      "Sid": "CloudWatchLogsLambda"
+    },
+    {
+      "Action": "logs:DescribeLogGroups",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "CloudWatchLogsDescribe"
+    },
+    {
+      "Action": [
+        "cloudwatch:PutDashboard",
+        "cloudwatch:DeleteDashboards",
+        "cloudwatch:GetDashboard",
+        "cloudwatch:PutMetricAlarm",
+        "cloudwatch:DeleteAlarms"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "arn:aws:cloudwatch::<AWS_ACCOUNT_ID>:dashboard/smp-media-processor-*",
+        "arn:aws:cloudwatch:eu-central-1:<AWS_ACCOUNT_ID>:alarm:smp-media-processor-*"
+      ],
+      "Sid": "CloudWatchDashboardAndAlarms"
+    },
+    {
+      "Action": [
+        "cloudwatch:ListDashboards",
+        "cloudwatch:DescribeAlarms"
+      ],
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "CloudWatchListDescribe"
+    },
+    {
+      "Action": [
+        "sns:CreateTopic",
+        "sns:DeleteTopic",
+        "sns:GetTopicAttributes",
+        "sns:SetTopicAttributes",
+        "sns:Subscribe",
+        "sns:Unsubscribe",
+        "sns:TagResource"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:sns:eu-central-1:<AWS_ACCOUNT_ID>:smp-media-processor-*",
+      "Sid": "SnsAlertsTopic"
+    },
+    {
+      "Action": "sns:ListTopics",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "SnsListTopics"
+    },
+    {
+      "Action": [
+        "budgets:CreateBudget",
+        "budgets:DeleteBudget",
+        "budgets:DescribeBudget",
+        "budgets:UpdateBudget",
+        "budgets:ViewBudget"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:budgets::<AWS_ACCOUNT_ID>:budget/smp-media-processor-*",
+      "Sid": "Budgets"
+    },
+    {
+      "Action": [
+        "events:PutRule",
+        "events:DeleteRule",
+        "events:DescribeRule",
+        "events:PutTargets",
+        "events:RemoveTargets",
+        "events:ListTargetsByRule",
+        "events:TagResource"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:events:eu-central-1:<AWS_ACCOUNT_ID>:rule/smp-media-processor-*",
+      "Sid": "EventBridgeCleanupRule"
+    },
+    {
+      "Action": "sts:GetCallerIdentity",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "StsGetCallerIdentity"
+    }
+  ],
+  "Version": "2012-10-17"
+}

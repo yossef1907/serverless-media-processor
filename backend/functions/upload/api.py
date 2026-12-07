@@ -1,0 +1,241 @@
+"""API business logic for Serverless Media Processor.
+
+Pure routing/handling functions (no API Gateway event shape here) so
+they are unit-testable. ``handler.py`` adapts the Lambda event to
+these functions. All endpoints require a Cognito ``sub`` (userId)
+passed in by the caller; ownership is enforced on every job access —
+a user can only see/retry/download their own jobs.
+"""
+import json
+import uuid
+
+import boto3
+
+from shared import config, jobs
+from shared.s3util import presigned_get_url, presigned_put_url
+from shared.validation import (
+    ValidationError,
+    validate_processing_options,
+    validate_upload,
+)
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+def _require_user(user_id):
+    if not user_id:
+        raise ApiError(401, "Unauthorized: missing Cognito identity")
+    return user_id
+
+
+def _get_job_or_404(job_id: str, user_id: str, table=None) -> dict:
+    item = jobs.get_job(job_id, table=table)
+    if item is None or item.get("userId") != user_id:
+        # Same response for missing and foreign jobs: no user enumeration.
+        raise ApiError(404, "Job not found")
+    return item
+
+
+def create_upload(body: dict, user_id: str, table=None) -> tuple[int, dict]:
+    """POST /uploads — validate, create the job, return a presigned PUT URL."""
+    _require_user(user_id)
+    if not isinstance(body, dict):
+        raise ApiError(400, "Request body must be a JSON object")
+    try:
+        meta = validate_upload(body.get("filename"),
+                               body.get("contentType", ""),
+                               body.get("sizeBytes"))
+        options = validate_processing_options(body.get("processingOptions"))
+    except ValidationError as exc:
+        raise ApiError(400, str(exc)) from exc
+
+    job_id = str(uuid.uuid4())
+    key = (f"uploads/{user_id}/{job_id}/{meta['filename']}")
+    try:
+        upload_url = presigned_put_url(config.ORIGINAL_BUCKET, key,
+                                       meta["content_type"])
+    except Exception as exc:  # e.g. bucket not configured
+        raise ApiError(500, f"Could not create upload URL: {exc}") from exc
+
+    job = {
+        "jobId": job_id,
+        "userId": user_id,
+        "originalFilename": meta["original_filename"],
+        "mediaType": meta["media_type"],
+        "originalSizeBytes": meta["size_bytes"],
+        "originalKey": key,
+        "processingOptions": options,
+    }
+    try:
+        jobs.create_job(job, table=table)
+    except jobs.JobExistsError:
+        raise ApiError(409, "A job with this id already exists")
+    return 201, {
+        "jobId": job_id,
+        "uploadUrl": upload_url,
+        "key": key,
+        "bucket": config.ORIGINAL_BUCKET,
+        "expiresInSeconds": config.PRESIGNED_URL_EXPIRY_SECONDS,
+        "mediaType": meta["media_type"],
+        "processingOptions": options,
+    }
+
+
+def list_jobs(user_id: str, query: dict | None = None,
+              table=None) -> tuple[int, dict]:
+    """GET /jobs — newest first; optional ?status= and ?limit= filters."""
+    _require_user(user_id)
+    query = query or {}
+    status = query.get("status")
+    if status and status not in jobs.STATUSES:
+        raise ApiError(400, f"Unknown status filter: {status}")
+    try:
+        limit = int(query.get("limit", 50))
+    except (TypeError, ValueError):
+        raise ApiError(400, "limit must be an integer")
+    items = jobs.list_jobs_for_user(user_id, limit=limit, table=table,
+                                    status=status)
+    return 200, {"jobs": [_public_job(i) for i in items],
+                 "count": len(items)}
+
+
+def get_job_endpoint(job_id: str, user_id: str,
+                     table=None) -> tuple[int, dict]:
+    """GET /jobs/{id}."""
+    _require_user(user_id)
+    return 200, {"job": _public_job(_get_job_or_404(job_id, user_id,
+                                                    table=table))}
+
+
+def download_job(job_id: str, user_id: str, table=None) -> tuple[int, dict]:
+    """GET /jobs/{id}/download — short-lived presigned GET URLs per output.
+
+    Also covers the original file. Only for COMPLETED jobs (or the
+    original of any job the user owns).
+    """
+    _require_user(user_id)
+    item = _get_job_or_404(job_id, user_id, table=table)
+    files = []
+    if item.get("originalKey"):
+        files.append({
+            "label": "original",
+            "filename": item["originalFilename"],
+            "sizeBytes": item.get("originalSizeBytes"),
+            "url": presigned_get_url(config.ORIGINAL_BUCKET,
+                                     item["originalKey"]),
+        })
+    for out in item.get("outputs") or []:
+        files.append({
+            "label": out.get("label", "processed"),
+            "filename": out.get("key", "").rsplit("/", 1)[-1],
+            "sizeBytes": out.get("sizeBytes"),
+            "contentType": out.get("contentType"),
+            "url": presigned_get_url(config.PROCESSED_BUCKET, out["key"]),
+        })
+    return 200, {"jobId": job_id, "status": item["status"], "files": files}
+
+
+def get_stats(user_id: str, table=None) -> tuple[int, dict]:
+    """GET /stats — dashboard aggregates computed from the user's jobs."""
+    _require_user(user_id)
+    items = jobs.list_jobs_for_user(user_id, limit=100, table=table)
+    total = len(items)
+    by_status = {s: 0 for s in sorted(jobs.STATUSES)}
+    original_bytes = processed_bytes = 0
+    for item in items:
+        by_status[item["status"]] = by_status.get(item["status"], 0) + 1
+        original_bytes += int(item.get("originalSizeBytes") or 0)
+        processed_bytes += int(item.get("processedSizeBytes") or 0)
+    saved = max(0, original_bytes - processed_bytes)
+    return 200, {
+        "totalJobs": total,
+        "completedJobs": by_status.get("COMPLETED", 0),
+        "pendingJobs": by_status.get("PENDING", 0) + by_status.get("UPLOADED", 0),
+        "processingJobs": by_status.get("PROCESSING", 0),
+        "failedJobs": by_status.get("FAILED", 0),
+        "byStatus": by_status,
+        "originalBytes": original_bytes,
+        "processedBytes": processed_bytes,
+        "savedBytes": saved,
+        "savedPercent": round(100 * saved / original_bytes, 1)
+        if original_bytes else 0.0,
+    }
+
+
+def retry_job(job_id: str, user_id: str, table=None) -> tuple[int, dict]:
+    """POST /jobs/{id}/retry — FAILED -> RETRYING -> PENDING + re-queue."""
+    _require_user(user_id)
+    item = _get_job_or_404(job_id, user_id, table=table)
+    if item["status"] != "FAILED":
+        raise ApiError(409,
+                       f"Only FAILED jobs can be retried (current: "
+                       f"{item['status']})")
+    jobs.transition_status(job_id, "RETRYING", table=table)
+    try:
+        if config.PROCESSING_QUEUE_URL:
+            boto3.client("sqs",
+                         region_name=config.AWS_REGION).send_message(
+                QueueUrl=config.PROCESSING_QUEUE_URL,
+                MessageBody=json.dumps({
+                    "jobId": job_id,
+                    "userId": user_id,
+                    "bucket": config.ORIGINAL_BUCKET,
+                    "key": item["originalKey"],
+                    "retry": True,
+                }),
+            )
+        jobs.transition_status(job_id, "PENDING", table=table)
+    except Exception as exc:
+        raise ApiError(500, f"Could not re-queue job: {exc}") from exc
+    return 200, {"job": _public_job(jobs.get_job(job_id, table=table))}
+
+
+def _public_job(item: dict) -> dict:
+    """Job representation returned to the frontend (no internal fields)."""
+    return {
+        "jobId": item["jobId"],
+        "status": item["status"],
+        "originalFilename": item.get("originalFilename"),
+        "mediaType": item.get("mediaType"),
+        "originalSizeBytes": item.get("originalSizeBytes"),
+        "processedSizeBytes": item.get("processedSizeBytes"),
+        "outputs": item.get("outputs") or [],
+        "errorMessage": item.get("errorMessage"),
+        "processingOptions": item.get("processingOptions") or {},
+        "createdAt": item.get("createdAt"),
+        "updatedAt": item.get("updatedAt"),
+        "processingStartedAt": item.get("processingStartedAt"),
+        "processingDurationMs": item.get("processingDurationMs"),
+    }
+
+
+# --- Router ---------------------------------------------------------------
+def route(method: str, path: str, query: dict | None, body: dict | None,
+          user_id: str, table=None) -> tuple[int, dict]:
+    """Dispatch (method, path) to the endpoint functions above."""
+    parts = [p for p in (path or "/").split("/") if p]
+    try:
+        if method == "POST" and parts == ["uploads"]:
+            return create_upload(body or {}, user_id, table=table)
+        if method == "GET" and parts == ["jobs"]:
+            return list_jobs(user_id, query, table=table)
+        if method == "GET" and parts == ["stats"]:
+            return get_stats(user_id, table=table)
+        if method == "GET" and len(parts) == 2 and parts[0] == "jobs":
+            return get_job_endpoint(parts[1], user_id, table=table)
+        if method == "GET" and len(parts) == 3 and parts[0] == "jobs" \
+                and parts[2] == "download":
+            return download_job(parts[1], user_id, table=table)
+        if method == "POST" and len(parts) == 3 and parts[0] == "jobs" \
+                and parts[2] == "retry":
+            return retry_job(parts[1], user_id, table=table)
+        raise ApiError(404, f"No route for {method} /{'/'.join(parts)}")
+    except ApiError:
+        raise
+    except Exception as exc:  # never leak internals to the client
+        raise ApiError(500, "Internal server error") from exc

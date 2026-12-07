@@ -1,0 +1,31 @@
+{
+  "Statement": [
+    {
+      "Action": [
+        "s3:ListBucket",
+        "s3:GetObject"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "<OriginalBucketArn>",
+        "<ProcessedBucketArn>",
+        "<OriginalBucketArn>/*",
+        "<ProcessedBucketArn>/*"
+      ],
+      "Sid": "ListAndInspectMedia"
+    },
+    {
+      "Action": [
+        "s3:DeleteObject"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "<OriginalBucketArn>/uploads/*",
+        "<OriginalBucketArn>/tmp/*",
+        "<ProcessedBucketArn>/processed/*"
+      ],
+      "Sid": "DeleteOnlyExpiredMediaPrefixes"
+    }
+  ],
+  "Version": "2012-10-17"
+}

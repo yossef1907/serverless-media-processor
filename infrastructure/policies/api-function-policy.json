@@ -1,0 +1,41 @@
+{
+  "Statement": [
+    {
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:Query"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "<JobsTableArn>",
+        "<JobsTableArn>/index/userId-createdAt-index"
+      ],
+      "Sid": "JobsTableAccess"
+    },
+    {
+      "Action": [
+        "s3:PutObject",
+        "s3:GetObject"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "<OriginalBucketArn>/uploads/*",
+        "<ProcessedBucketArn>/processed/*"
+      ],
+      "Sid": "PresignedUploadAndDownload"
+    },
+    {
+      "Action": [
+        "sqs:SendMessage"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "<ProcessingQueueArn>"
+      ],
+      "Sid": "RetryRequeue"
+    }
+  ],
+  "Version": "2012-10-17"
+}

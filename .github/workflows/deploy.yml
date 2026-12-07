@@ -1,0 +1,145 @@
+name: Deploy
+
+# Deploys to AWS on pushes to main (or manual dispatch). NOTHING is
+# deployed by this file alone — it only runs after the one-time AWS
+# setup in .github/OIDC_SETUP.md is completed by the account owner.
+#
+# Auth: GitHub Actions OIDC — NO long-lived AWS access keys anywhere.
+#   Identity provider: token.actions.githubusercontent.com
+#   Audience:           sts.amazonaws.com
+#   Role:               ${{ secrets.AWS_DEPLOY_ROLE_ARN }} (created in AWS,
+#                       trust policy in infrastructure/policies/github-oidc-trust-policy.json)
+#   Policy:             infrastructure/policies/deploy-role-policy.json
+#                       (least-privilege, derived from infrastructure/template.yaml;
+#                       NO AdministratorAccess)
+#
+# Required GitHub settings (repo > Settings):
+#   Secret:   AWS_DEPLOY_ROLE_ARN  — arn:aws:iam::<account-id>:role/<deploy-role-name>
+#   Variable: AWS_REGION           — eu-central-1 (default if unset)
+#   Variable: STACK_NAME           — smp-media-processor (default if unset)
+#   Variable: ALLOWED_ORIGIN       — http://localhost:5173 on the FIRST deploy,
+#                                    then the CloudFront URL from the FrontendUrl
+#                                    stack output; redeploy to apply it.
+#
+# Packaging: AWS SAM, Zip packaging (Python 3.12, CodeUri: backend/).
+# NO Docker is required: `sam build` zips the code, it does not build a
+# container image. Do not add --use-container.
+# No Terraform is used anywhere in this repository (SAM only, per spec).
+#
+# Order matters: infrastructure is deployed FIRST, then the frontend is
+# built with the real stack outputs (ApiUrl, UserPoolId, UserPoolClientId,
+# FrontendUrl), then synced to S3 and CloudFront is invalidated.
+# Building the frontend before `sam deploy` would bake in empty/wrong
+# VITE_* values on a first deploy.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environment to deploy"
+        required: true
+        default: "dev"
+        type: choice
+        options: [dev, staging, prod]
+
+permissions:
+  id-token: write # required for OIDC — allows requesting the GitHub ID token
+  contents: read # required for actions/checkout
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'eu-central-1' }}
+      STACK_NAME: ${{ vars.STACK_NAME || 'smp-media-processor' }}
+      ENVIRONMENT: ${{ inputs.environment || 'dev' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install SAM CLI (no Docker needed — Zip packaging)
+        run: pip install aws-sam-cli
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          # audience defaults to sts.amazonaws.com in this action;
+          # the IAM trust policy must list exactly that audience.
+
+      - name: Run backend tests
+        run: |
+          pip install -r backend/requirements.txt pytest moto
+          python -m pytest backend/tests tests -q
+
+      - name: Validate + deploy infrastructure (SAM / CloudFormation)
+        run: |
+          sam validate --template infrastructure/template.yaml --lint
+          sam build --template-file infrastructure/template.yaml
+          ALLOWED_ORIGIN="${{ vars.ALLOWED_ORIGIN }}"
+          if [ -z "$ALLOWED_ORIGIN" ]; then ALLOWED_ORIGIN="http://localhost:5173"; fi
+          sam deploy --stack-name "$STACK_NAME" --region "$AWS_REGION" \
+            --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND \
+            --resolve-s3 --no-confirm-changeset \
+            --parameter-overrides \
+              Environment="$ENVIRONMENT" \
+              AllowedOrigin="$ALLOWED_ORIGIN"
+
+      - name: Read stack outputs
+        id: outputs
+        run: |
+          get_output() {
+            aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+              --region "$AWS_REGION" \
+              --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
+          }
+          {
+            echo "api_url=$(get_output ApiUrl)"
+            echo "user_pool_id=$(get_output UserPoolId)"
+            echo "user_pool_client_id=$(get_output UserPoolClientId)"
+            echo "frontend_bucket=$(get_output FrontendBucket)"
+            echo "frontend_url=$(get_output FrontendUrl)"
+            echo "distribution_id=$(get_output CloudFrontDistributionId)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build frontend (with real deployed values)
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ steps.outputs.outputs.api_url }}
+          VITE_COGNITO_USER_POOL_ID: ${{ steps.outputs.outputs.user_pool_id }}
+          VITE_COGNITO_CLIENT_ID: ${{ steps.outputs.outputs.user_pool_client_id }}
+          VITE_REGION: ${{ env.AWS_REGION }}
+          VITE_FRONTEND_URL: ${{ steps.outputs.outputs.frontend_url }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Sync frontend to S3 + invalidate CloudFront
+        run: |
+          aws s3 sync frontend/dist "s3://${{ steps.outputs.outputs.frontend_bucket }}" --delete
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ steps.outputs.outputs.distribution_id }}" \
+            --paths "/*"
+          echo "Public URL: ${{ steps.outputs.outputs.frontend_url }}"
+          echo "API URL: ${{ steps.outputs.outputs.api_url }}"
+
+      # Rollback: a failed `sam deploy` leaves the previous stack version
+      # untouched (CloudFormation rolls the changeset back automatically).
+      # To roll back a bad frontend sync, re-run this workflow from the
+      # previous good commit; S3 versioning on the frontend bucket keeps
+      # prior builds recoverable. No resource is deleted by this workflow.

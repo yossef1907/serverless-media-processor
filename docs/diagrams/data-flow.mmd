@@ -1,0 +1,10 @@
+```mermaid
+flowchart LR
+    A["1. Login — Cognito JWT"] --> B["2. POST /uploads — API Lambda<br/>validate + create job"]
+    B --> C["3. Presigned PUT — browser uploads<br/>directly to S3 Original"]
+    C --> D["4. S3 object-created event → SQS"]
+    D --> E["5. Processor Lambda<br/>Pillow / ffmpeg"]
+    E --> F["6. Outputs to S3 Processed<br/>+ DynamoDB status"]
+    F --> G["7. GET /jobs + presigned GET<br/>preview / download"]
+    E -.->|failure, 3 redeliveries| H["Dead-letter queue"]
+```

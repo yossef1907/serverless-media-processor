@@ -1,0 +1,723 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Serverless Media Processor — S3 + CloudFront frontend, Cognito auth,
+  API Gateway + Lambda API, SQS + DLQ async processing, DynamoDB jobs,
+  CloudWatch monitoring, $5 budget guardrail. Region: eu-central-1.
+
+# ---------------------------------------------------------------------------
+# Parameters (no secrets, no account IDs; bucket names optional — when left
+# empty CloudFormation generates globally-unique names).
+# ---------------------------------------------------------------------------
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+    Description: Deployment environment name.
+  AllowedOrigin:
+    Type: String
+    Default: "http://localhost:5173"
+    Description: >
+      Frontend origin allowed by API CORS and S3 CORS (production: the
+      CloudFront URL, e.g. https://d1234567890.cloudfront.net).
+  FrontendBucketName:
+    Type: String
+    Default: ""
+    Description: Optional explicit frontend bucket name (leave empty for a generated unique name).
+  OriginalBucketName:
+    Type: String
+    Default: ""
+    Description: Optional explicit original-media bucket name (leave empty for a generated unique name).
+  ProcessedBucketName:
+    Type: String
+    Default: ""
+    Description: Optional explicit processed-media bucket name (leave empty for a generated unique name).
+  NotificationEmail:
+    Type: String
+    Default: ""
+    Description: Optional email for alarm/budget notifications (leave empty for none).
+  ProcessorReservedConcurrency:
+    Type: Number
+    Default: 10
+    Description: Max concurrent processing Lambdas (cost/scale guardrail).
+
+Conditions:
+  HasFrontendBucket: !Not [!Equals [!Ref FrontendBucketName, ""]]
+  HasOriginalBucket: !Not [!Equals [!Ref OriginalBucketName, ""]]
+  HasProcessedBucket: !Not [!Equals [!Ref ProcessedBucketName, ""]]
+  HasNotificationEmail: !Not [!Equals [!Ref NotificationEmail, ""]]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+    Tracing: Active
+
+Resources:
+  # -------------------------------------------------------------------------
+  # S3 — frontend hosting (private; served only via CloudFront OAC)
+  # -------------------------------------------------------------------------
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !If [HasFrontendBucket, !Ref FrontendBucketName, !Ref "AWS::NoValue"]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration: {Status: Enabled}
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireNoncurrentVersions
+            Status: Enabled
+            NoncurrentVersionExpirationInDays: 30
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCloudFrontOAC
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${FrontendBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
+
+  # -------------------------------------------------------------------------
+  # S3 — original uploads (event source) and processed outputs.
+  # No event loop: events fire only on uploads/ in the original bucket;
+  # processed files live in a separate bucket.
+  # -------------------------------------------------------------------------
+  OriginalBucket:
+    Type: AWS::S3::Bucket
+    DependsOn: ProcessingQueuePolicy
+    Properties:
+      # Deterministic name (stack-derived) so the SQS queue policy below
+      # can reference the bucket ARN *without* depending on this resource
+      # (otherwise CloudFormation reports a circular dependency between
+      # the bucket notification configuration and the queue policy).
+      # Keep the stack name short and lowercase.
+      BucketName: !If [HasOriginalBucket, !Ref OriginalBucketName, !Sub "${AWS::StackName}-original-${Environment}"]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration: {Status: Enabled}
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref AllowedOrigin]
+            AllowedMethods: [PUT, GET, HEAD]
+            AllowedHeaders: ["*"]
+            MaxAge: 3000
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldOriginals
+            Status: Enabled
+            ExpirationInDays: 90
+          - Id: ExpireTempUploads
+            Status: Enabled
+            Prefix: tmp/
+            ExpirationInDays: 30
+      NotificationConfiguration:
+        QueueConfigurations:
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt ProcessingQueue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - {Name: prefix, Value: uploads/}
+                  - {Name: suffix, Value: .jpg}
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt ProcessingQueue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - {Name: prefix, Value: uploads/}
+                  - {Name: suffix, Value: .jpeg}
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt ProcessingQueue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - {Name: prefix, Value: uploads/}
+                  - {Name: suffix, Value: .png}
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt ProcessingQueue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - {Name: prefix, Value: uploads/}
+                  - {Name: suffix, Value: .webp}
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt ProcessingQueue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - {Name: prefix, Value: uploads/}
+                  - {Name: suffix, Value: .gif}
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt ProcessingQueue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - {Name: prefix, Value: uploads/}
+                  - {Name: suffix, Value: .mp4}
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt ProcessingQueue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - {Name: prefix, Value: uploads/}
+                  - {Name: suffix, Value: .mov}
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt ProcessingQueue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - {Name: prefix, Value: uploads/}
+                  - {Name: suffix, Value: .webm}
+
+  ProcessedBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !If [HasProcessedBucket, !Ref ProcessedBucketName, !Ref "AWS::NoValue"]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration: {Status: Enabled}
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref AllowedOrigin]
+            AllowedMethods: [GET, HEAD]
+            AllowedHeaders: ["*"]
+            MaxAge: 3000
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldProcessed
+            Status: Enabled
+            ExpirationInDays: 90
+
+  # -------------------------------------------------------------------------
+  # SQS — processing queue + dead-letter queue (redrive after 3 receives)
+  # -------------------------------------------------------------------------
+  ProcessingDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600  # 14 days
+      VisibilityTimeout: 330
+
+  ProcessingQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 330  # > Lambda timeout (300 s)
+      MessageRetentionPeriod: 345600  # 4 days
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ProcessingDLQ.Arn
+        maxReceiveCount: 3
+
+  ProcessingQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref ProcessingQueue]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowS3ToSendMessages
+            Effect: Allow
+            Principal: {Service: s3.amazonaws.com}
+            Action: sqs:SendMessage
+            Resource: !GetAtt ProcessingQueue.Arn
+            Condition:
+              ArnLike:
+                # Same deterministic name as OriginalBucket, referenced as
+                # a string (not via !Ref on the bucket) to avoid a
+                # circular dependency with the bucket's notification config.
+                aws:SourceArn: !Sub
+                  - "arn:aws:s3:::${BucketName}"
+                  - BucketName: !If [HasOriginalBucket, !Ref OriginalBucketName, !Sub "${AWS::StackName}-original-${Environment}"]
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+
+  # -------------------------------------------------------------------------
+  # DynamoDB — Jobs table (PAY_PER_REQUEST, PK jobId, GSI userId-createdAt)
+  # -------------------------------------------------------------------------
+  JobsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-jobs-${Environment}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: jobId, AttributeType: S}
+        - {AttributeName: userId, AttributeType: S}
+        - {AttributeName: createdAt, AttributeType: S}
+      KeySchema:
+        - {AttributeName: jobId, KeyType: HASH}
+      GlobalSecondaryIndexes:
+        - IndexName: userId-createdAt-index
+          KeySchema:
+            - {AttributeName: userId, KeyType: HASH}
+            - {AttributeName: createdAt, KeyType: RANGE}
+          Projection: {ProjectionType: ALL}
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification: {SSEEnabled: true}  # AWS-managed key (free)
+
+  # -------------------------------------------------------------------------
+  # Cognito — user pool + app client (no secret; SRP / hosted-UI flow)
+  # -------------------------------------------------------------------------
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub "${AWS::StackName}-users-${Environment}"
+      AutoVerifiedAttributes: [email]
+      UsernameAttributes: [email]
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+      Schema:
+        - {Name: email, AttributeDataType: String, Required: true, Mutable: true}
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - {Name: verified_email, Priority: 1}
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub "${AWS::StackName}-web-${Environment}"
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: [!Ref AllowedOrigin]
+      LogoutURLs: [!Ref AllowedOrigin]
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile]
+      AllowedOAuthFlowsUserPoolClient: true
+
+  # -------------------------------------------------------------------------
+  # API Gateway (REST) + Cognito authorizer; API key/throttling guardrails
+  # -------------------------------------------------------------------------
+  MediaApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: !Ref Environment
+      Cors:
+        AllowOrigin: !Sub "'${AllowedOrigin}'"
+        AllowHeaders: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key'"
+        AllowMethods: "'GET,POST,OPTIONS'"
+      Auth:
+        Authorizers:
+          CognitoAuthorizer:
+            UserPoolArn: !GetAtt UserPool.Arn
+        DefaultAuthorizer: CognitoAuthorizer
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingRateLimit: 100
+          ThrottlingBurstLimit: 200
+
+  # -------------------------------------------------------------------------
+  # Lambda — API handler (presigned uploads, jobs, stats, retry)
+  # Least privilege: DynamoDB jobs CRUD, S3 presign (Put/Get on the two
+  # media buckets), SQS SendMessage for retries, CloudWatch Logs only.
+  # -------------------------------------------------------------------------
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-api-${Environment}"
+      CodeUri: ../../backend/
+      Handler: functions.upload.handler.lambda_handler
+      MemorySize: 256
+      Timeout: 30
+      Environment:
+        Variables:
+          ENVIRONMENT: !Ref Environment
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+          ORIGINAL_BUCKET: !Ref OriginalBucket
+          PROCESSED_BUCKET: !Ref ProcessedBucket
+          JOBS_TABLE: !Ref JobsTable
+          PROCESSING_QUEUE_URL: !Ref ProcessingQueue
+          USER_POOL_ID: !Ref UserPool
+          USER_POOL_CLIENT_ID: !Ref UserPoolClient
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem,
+                       dynamodb:Query]
+              Resource:
+                - !GetAtt JobsTable.Arn
+                - !Sub "${JobsTable.Arn}/index/userId-createdAt-index"
+            - Effect: Allow
+              Action: [s3:PutObject, s3:GetObject]
+              Resource:
+                - !Sub "${OriginalBucket.Arn}/uploads/*"
+                - !Sub "${ProcessedBucket.Arn}/processed/*"
+            - Effect: Allow
+              Action: [sqs:SendMessage]
+              Resource: !GetAtt ProcessingQueue.Arn
+      Events:
+        CreateUpload:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MediaApi
+            Path: /uploads
+            Method: POST
+            Auth: {Authorizer: CognitoAuthorizer}
+        ListJobs:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MediaApi
+            Path: /jobs
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+        GetJob:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MediaApi
+            Path: /jobs/{id}
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+        DownloadJob:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MediaApi
+            Path: /jobs/{id}/download
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+        GetStats:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MediaApi
+            Path: /stats
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+        RetryJob:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MediaApi
+            Path: /jobs/{id}/retry
+            Method: POST
+            Auth: {Authorizer: CognitoAuthorizer}
+
+  # -------------------------------------------------------------------------
+  # Lambda — media processor (SQS-triggered). Pillow + ffmpeg layer note:
+  # ffmpeg/ffprobe must be supplied via a Lambda layer (see
+  # docs/deployment/DEPLOYMENT_GUIDE.md); image-only processing works
+  # without it. Least privilege: read originals, write processed,
+  # DynamoDB jobs, SQS receive/delete, Logs only.
+  # -------------------------------------------------------------------------
+  ProcessingFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-processor-${Environment}"
+      CodeUri: ../../backend/
+      Handler: functions.processing.handler.lambda_handler
+      MemorySize: 1024
+      Timeout: 300
+      ReservedConcurrentExecutions: !Ref ProcessorReservedConcurrency
+      EphemeralStorage: {Size: 1024}  # /tmp for ffmpeg work files
+      Environment:
+        Variables:
+          ENVIRONMENT: !Ref Environment
+          ORIGINAL_BUCKET: !Ref OriginalBucket
+          PROCESSED_BUCKET: !Ref ProcessedBucket
+          JOBS_TABLE: !Ref JobsTable
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt JobsTable.Arn
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub "${OriginalBucket.Arn}/uploads/*"
+            - Effect: Allow
+              Action: [s3:PutObject]
+              Resource: !Sub "${ProcessedBucket.Arn}/processed/*"
+            - Effect: Allow
+              Action: [sqs:ReceiveMessage, sqs:DeleteMessage,
+                       sqs:GetQueueAttributes]
+              Resource: !GetAtt ProcessingQueue.Arn
+      Events:
+        ProcessQueue:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt ProcessingQueue.Arn
+            BatchSize: 5
+            MaximumBatchingWindowInSeconds: 5
+            FunctionResponseTypes: [ReportBatchItemFailures]
+
+  # -------------------------------------------------------------------------
+  # Lambda — lifecycle cleanup (scheduled daily). Only deletes expired
+  # objects under uploads//tmp//processed/ and only when CLEANUP_ENABLED.
+  # -------------------------------------------------------------------------
+  CleanupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-cleanup-${Environment}"
+      CodeUri: ../../backend/
+      Handler: functions.cleanup.handler.lambda_handler
+      MemorySize: 128
+      Timeout: 60
+      Environment:
+        Variables:
+          ENVIRONMENT: !Ref Environment
+          ORIGINAL_BUCKET: !Ref OriginalBucket
+          PROCESSED_BUCKET: !Ref ProcessedBucket
+          CLEANUP_ENABLED: "false"  # flip to "true" only when ready
+          ORIGINAL_RETENTION_DAYS: "90"
+          PROCESSED_RETENTION_DAYS: "90"
+          TMP_RETENTION_DAYS: "30"
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [s3:ListBucket, s3:GetObject]
+              Resource:
+                - !GetAtt OriginalBucket.Arn
+                - !GetAtt ProcessedBucket.Arn
+                - !Sub "${OriginalBucket.Arn}/*"
+                - !Sub "${ProcessedBucket.Arn}/*"
+            - Effect: Allow
+              Action: [s3:DeleteObject]
+              Resource:
+                - !Sub "${OriginalBucket.Arn}/uploads/*"
+                - !Sub "${OriginalBucket.Arn}/tmp/*"
+                - !Sub "${ProcessedBucket.Arn}/processed/*"
+      Events:
+        DailyCleanup:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 day)
+            Description: Daily expired-media cleanup (dry-run unless enabled).
+
+  # -------------------------------------------------------------------------
+  # CloudFront — public HTTPS delivery of the frontend bucket (OAC)
+  # -------------------------------------------------------------------------
+  FrontendOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-oac-${Environment}"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  FrontendDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub "Serverless Media Processor frontend (${Environment})"
+        DefaultRootObject: index.html
+        PriceClass: PriceClass_100  # cheapest: US/EU edge locations only
+        HttpVersion: http2
+        Origins:
+          - Id: FrontendBucketOrigin
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            S3OriginConfig: {}
+            OriginAccessControlId: !Ref FrontendOriginAccessControl
+        DefaultCacheBehavior:
+          TargetOriginId: FrontendBucketOrigin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          ForwardedValues: {QueryString: false, Cookies: {Forward: none}}
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html  # SPA fallback
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+
+  # -------------------------------------------------------------------------
+  # Monitoring — SNS topic (optional email), CloudWatch dashboard, alarms
+  # -------------------------------------------------------------------------
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${AWS::StackName}-alerts-${Environment}"
+      DisplayName: Serverless Media Processor alerts
+
+  AlertsEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasNotificationEmail
+    Properties:
+      TopicArn: !Ref AlertsTopic
+      Protocol: email
+      Endpoint: !Ref NotificationEmail
+
+  MonitoringDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "${AWS::StackName}-monitoring-${Environment}"
+      DashboardBody: !Sub
+        - |
+          {
+            "widgets": [
+              {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6,
+               "properties": {"title": "Lambda invocations / errors",
+                 "metrics": [
+                   ["AWS/Lambda", "Invocations", "FunctionName", "${ApiFn}"],
+                   ["AWS/Lambda", "Invocations", "FunctionName", "${ProcFn}"],
+                   [".", "Errors", ".", "${ApiFn}"],
+                   [".", "Errors", ".", "${ProcFn}"]],
+                 "region": "${AWS::Region}", "stat": "Sum", "period": 300}},
+              {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6,
+               "properties": {"title": "Lambda duration (ms) / throttles",
+                 "metrics": [
+                   ["AWS/Lambda", "Duration", "FunctionName", "${ProcFn}"],
+                   [".", "Throttles", ".", "${ProcFn}"],
+                   [".", "ConcurrentExecutions", ".", "${ProcFn}"]],
+                 "region": "${AWS::Region}", "stat": "Average", "period": 300}},
+              {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6,
+               "properties": {"title": "SQS queue depth / oldest message age",
+                 "metrics": [
+                   ["AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", "${Queue}"],
+                   [".", "ApproximateNumberOfMessagesNotVisible", ".", "${Queue}"],
+                   [".", "ApproximateAgeOfOldestMessage", ".", "${Queue}"]],
+                 "region": "${AWS::Region}", "stat": "Average", "period": 300}},
+              {"type": "metric", "x": 12, "y": 6, "width": 12, "height": 6,
+               "properties": {"title": "DynamoDB consumed capacity",
+                 "metrics": [
+                   ["AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "${Table}"],
+                   [".", "ConsumedWriteCapacityUnits", ".", "${Table}"]],
+                 "region": "${AWS::Region}", "stat": "Sum", "period": 300}}
+            ]
+          }
+        - ApiFn: !Ref ApiFunction
+          ProcFn: !Ref ProcessingFunction
+          Queue: !GetAtt ProcessingQueue.QueueName
+          Table: !Ref JobsTable
+
+  ProcessorErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-processor-errors-${Environment}"
+      AlarmDescription: Fires when the processing Lambda records errors.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref ProcessingFunction}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+      OKActions: [!Ref AlertsTopic]
+
+  QueueBacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-queue-backlog-${Environment}"
+      AlarmDescription: >
+        Fires when the oldest SQS message is older than 5 minutes,
+        i.e. processing is backed up or stuck.
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - {Name: QueueName, Value: !GetAtt ProcessingQueue.QueueName}
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 300
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+      OKActions: [!Ref AlertsTopic]
+
+  # -------------------------------------------------------------------------
+  # Budgets — $5/month guardrail (alert only; NOT a hard spending cap)
+  # -------------------------------------------------------------------------
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub "${AWS::StackName}-monthly-${Environment}"
+        BudgetLimit: {Amount: 5, Unit: USD}
+        TimeUnit: MONTHLY
+        BudgetType: COST
+        CostTypes:
+          IncludeTax: true
+          IncludeSubscription: true
+          UseBlended: false
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: SNS
+              Address: !Ref AlertsTopic
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: SNS
+              Address: !Ref AlertsTopic
+
+Outputs:
+  CloudFrontDistributionId:
+    Description: CloudFront distribution ID (used by GitHub Actions for cache invalidation).
+    Value: !Ref FrontendDistribution
+  FrontendUrl:
+    Description: Public HTTPS URL of the application (CloudFront).
+    Value: !Sub "https://${FrontendDistribution.DomainName}"
+  ApiUrl:
+    Description: Base URL of the REST API.
+    Value: !Sub "https://${MediaApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
+  FrontendBucket:
+    Description: S3 bucket hosting the frontend build.
+    Value: !Ref FrontendBucket
+  OriginalBucket:
+    Description: S3 bucket for original uploads.
+    Value: !Ref OriginalBucket
+  ProcessedBucket:
+    Description: S3 bucket for processed outputs.
+    Value: !Ref ProcessedBucket
+  JobsTable:
+    Description: DynamoDB jobs table.
+    Value: !Ref JobsTable
+  ProcessingQueueUrl:
+    Description: SQS processing queue URL.
+    Value: !Ref ProcessingQueue
+  UserPoolId:
+    Description: Cognito user pool id.
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: Cognito user pool client id.
+    Value: !Ref UserPoolClient
+  Region:
+    Description: Deployment region.
+    Value: !Ref AWS::Region

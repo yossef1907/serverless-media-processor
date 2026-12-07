@@ -1,0 +1,35 @@
+```mermaid
+flowchart TB
+    User["User / Browser<br/>React + Vite + Tailwind"]
+    CF["CloudFront<br/>HTTPS, Origin Access Control"]
+    S3FE["S3 Frontend Bucket<br/>static hosting (dist/)"]
+    Cog["Amazon Cognito<br/>User Pool + JWT"]
+    APIGW["API Gateway<br/>REST + Cognito authorizer"]
+    APIL["API Lambda (Python 3.12)<br/>presigned URLs, jobs, stats"]
+    S3O["S3 Original Bucket<br/>uploads/&lt;userId&gt;/&lt;jobId&gt;/"]
+    SQS["Amazon SQS<br/>Processing Queue + DLQ"]
+    PROC["Processor Lambda (Python 3.12)<br/>Pillow / ffmpeg, max 10 concurrent"]
+    DDB["DynamoDB Jobs Table<br/>PK jobId, GSI userId-createdAt"]
+    S3P["S3 Processed Bucket<br/>processed/&lt;userId&gt;/&lt;jobId&gt;/"]
+    CW["CloudWatch<br/>dashboard + 2 alarms"]
+    SNS["SNS Topic<br/>alarm notifications"]
+    IAM["IAM<br/>least-privilege roles per function"]
+    BUD["AWS Budgets<br/>$5/mo alert (not a hard cap)"]
+    GH["GitHub Actions (OIDC)<br/>CI + sam deploy"]
+
+    User --> CF --> S3FE
+    User --> Cog
+    User -->|JWT| APIGW --> APIL
+    APIL -->|presigned PUT| S3O
+    S3O -->|object-created event| SQS --> PROC
+    PROC --> S3P
+    PROC --> DDB
+    APIL --> DDB
+    APIL -->|presigned GET| S3P
+    CW --> SNS
+    GH -->|sam deploy| APIGW
+    GH -->|s3 sync| S3FE
+    IAM -.-> APIL
+    IAM -.-> PROC
+    BUD -.-> SNS
+```

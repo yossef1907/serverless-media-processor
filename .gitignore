@@ -1,0 +1,45 @@
+# Secrets / local config — never commit
+.env
+.env.local
+*.pem
+*.key
+aws-credentials.json
+**/credentials*
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Node / frontend build
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# SAM / AWS build artifacts
+.aws-sam/
+samconfig.toml
+packaged.yaml
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Test media / local uploads (large binaries)
+*.mp4
+*.mov
+!tests/**/fixtures/*.mp4
+test-media/
+uploads/
+
+# Final delivery archives are built, not committed
+FINAL_DELIVERY/**/*.zip
+
+# Build outputs - not versioned (regenerated, not committed)
+FINAL_DELIVERY/
+*.zip
+frontend/tsconfig.tsbuildinfo

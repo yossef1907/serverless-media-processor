@@ -1,0 +1,167 @@
+# GitHub Actions OIDC Setup — Serverless Media Processor
+
+**Status: NOT deployed. Nothing in this guide creates AWS resources or
+spends money. It is the exact manual setup the account owner does once,
+in the AWS console, before the first push to `main`.**
+
+## 1. Repository identity — read this first
+
+| Item | Value |
+|---|---|
+| Repository name | `serverless-media-processor` |
+| Deployment branch | `main` |
+| Stack name | `smp-media-processor` |
+| AWS Region | `eu-central-1` |
+| IaC | AWS SAM only (`infrastructure/template.yaml`) — **no Terraform** |
+| GitHub owner | **`<GITHUB_OWNER>` — NOT YET KNOWN. Do not guess it.** |
+
+No GitHub username for Yossef is on file, and this repository has no
+remote yet, so the owner cannot be stated as fact. Fill in
+`<GITHUB_OWNER>` with the exact GitHub username / organisation that
+owns the repository, everywhere it appears below, before creating the
+role. The trust policy will only accept runs from
+`repo:<GITHUB_OWNER>/serverless-media-processor:ref:refs/heads/main`.
+
+## 2. What the workflow does (`.github/workflows/deploy.yml`)
+
+- Trigger: push to `main`, or manual `workflow_dispatch` (dev/staging/prod).
+- Permissions (top of the file, exactly as required):
+  ```yaml
+  permissions:
+    id-token: write
+    contents: read
+  ```
+- Auth: `aws-actions/configure-aws-credentials@v4` with
+  `role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}`.
+  Identity provider: `token.actions.githubusercontent.com`,
+  audience: `sts.amazonaws.com`. **No permanent AWS access keys,
+  no hardcoded credentials, no secrets in the repo.**
+- Steps: backend tests → `sam validate --lint` → `sam build`
+  (Zip packaging — **no Docker**) → `sam deploy` → read stack outputs
+  → build frontend with the real `ApiUrl` / `UserPoolId` /
+  `UserPoolClientId` / `FrontendUrl` → `aws s3 sync` → CloudFront
+  invalidation (`/*`).
+- Rollback: a failed `sam deploy` rolls the CloudFormation changeset
+  back automatically; re-run the workflow from the previous good
+  commit to roll back the frontend.
+
+## 3. AWS setup (do once, in the AWS console — ~10 minutes)
+
+### Step 1 — Create the OIDC identity provider
+IAM → Identity providers → Add provider → OpenID Connect:
+- Provider URL: `https://token.actions.githubusercontent.com`
+- Audience: `sts.amazonaws.com`
+
+If the provider already exists, skip this step.
+
+### Step 2 — Create the deploy role
+IAM → Roles → Create role → Web identity →
+Identity provider: `token.actions.githubusercontent.com`,
+Audience: `sts.amazonaws.com`.
+
+Trust policy — use
+`infrastructure/policies/github-oidc-trust-policy.json`, replacing
+`<AWS_ACCOUNT_ID>` with your 12-digit account ID and `<GITHUB_OWNER>`
+with the repository owner. The `sub` condition pins the role to the
+`main` branch of this one repository only.
+
+Do **not** attach `AdministratorAccess` or any AWS managed deploy
+policy.
+
+### Step 3 — Attach the least-privilege policy
+Create a customer-managed policy from
+`infrastructure/policies/deploy-role-policy.json`, replacing every
+`<AWS_ACCOUNT_ID>` with your account ID, and attach it to the role
+created in Step 2.
+
+That policy was derived from the actual SAM template
+(`infrastructure/template.yaml`, 23 resources) — see §4. It allows
+only the actions CloudFormation/SAM need to create, update and delete
+this one stack (`smp-media-processor`, `eu-central-1`), plus the
+frontend `s3 sync` and CloudFront invalidation the workflow runs.
+If you change `STACK_NAME`, update every `smp-media-processor-*`
+resource prefix in the policy to match the new stack name.
+
+### Step 4 — GitHub repository settings
+Create the GitHub repository (see §5), then in
+Settings → Secrets and variables → Actions:
+- Secret: `AWS_DEPLOY_ROLE_ARN` =
+  `arn:aws:iam::<AWS_ACCOUNT_ID>:role/<deploy-role-name>`
+- Variable: `AWS_REGION` = `eu-central-1`
+- Variable: `STACK_NAME` = `smp-media-processor`
+- Variable: `ALLOWED_ORIGIN` = `http://localhost:5173` for the
+  first deploy. After the first deploy, set it to the `FrontendUrl`
+  CloudFront URL from the stack outputs and push again (or re-run
+  the workflow) so CORS points at the live site.
+
+### Step 5 — Deploy (only after Steps 1–4)
+Push to `main`. Watch Actions → Deploy. On success the workflow
+prints the public CloudFront URL and the API URL. Verify with
+`docs/deployment/DEPLOYMENT_GUIDE.md` steps 4–8 before the demo.
+Do not treat any URL as live until that verification passes.
+
+## 4. AWS services and IAM actions required by the deployment
+
+Derived from `infrastructure/template.yaml`. Full list (151 unique
+actions, 27 statements) is in `deploy-role-policy.json`; summary:
+
+| AWS service | Why the deploy role needs it | Key actions |
+|---|---|---|
+| CloudFormation | `sam deploy` creates/updates the stack | Create/Update/DeleteStack, Create/ExecuteChangeSet, DescribeStacks/Events/Resources, GetTemplateSummary, ValidateTemplate |
+| S3 | SAM artifact bucket (`--resolve-s3`), 3 stack buckets, frontend `s3 sync` | Create/DeleteBucket, Get/Put/DeleteObject, PutBucketPolicy/Encryption/Versioning/Lifecycle/Cors/Notification/PublicAccessBlock, ListBucket |
+| IAM | SAM creates the 3 Lambda execution roles | Create/DeleteRole, Put/DeleteRolePolicy, Attach/DetachRolePolicy (only `AWSLambdaBasicExecutionRole`), PassRole, TagRole |
+| Lambda | 3 Zip functions (api, processor, cleanup) | Create/DeleteFunction, UpdateFunctionCode/Configuration, Add/RemovePermission, PublishVersion, PutFunctionConcurrency |
+| API Gateway | REST API + Cognito authorizer + 6 routes | GET/POST/PUT/PATCH/DELETE on `/restapis/*` |
+| SQS | Processing queue + DLQ + queue policy | Create/DeleteQueue, Get/SetQueueAttributes, Add/RemovePermission, TagQueue |
+| DynamoDB | Jobs table (PAY_PER_REQUEST, GSI, PITR) | Create/Delete/Describe/UpdateTable, Describe/UpdateContinuousBackups, TagResource |
+| Cognito IdP | User pool + app client | Create/Delete/Describe/UpdateUserPool, Create/Delete/Describe/UpdateUserPoolClient |
+| CloudFront | Distribution + OAC + invalidation | Create/Delete/Get/UpdateDistribution, Create/Delete/Get/UpdateOriginAccessControl, CreateInvalidation |
+| CloudWatch Logs | Lambda log groups | Create/DeleteLogGroup, PutRetentionPolicy |
+| CloudWatch | Dashboard + 2 alarms | Put/Delete/GetDashboard, Put/DeleteMetricAlarm, DescribeAlarms |
+| SNS | Alerts topic + email subscription | Create/DeleteTopic, Get/SetTopicAttributes, Subscribe/Unsubscribe |
+| Budgets | $5/month budget (alert only, not a cap) | Create/Delete/Describe/Update/ViewBudget |
+| EventBridge | Daily cleanup schedule rule | Put/DeleteRule, Put/RemoveTargets, DescribeRule |
+| STS | Identity check | GetCallerIdentity |
+
+Explicitly **not** included: `AdministratorAccess`, `iam:*`,
+`s3:*`, `ec2:*`, `rds:*`, MediaConvert, NAT Gateway, or any
+`*:*` wildcard action. The few `Resource: "*"` entries are only
+for list/describe actions that AWS does not allow scoping
+(`ValidateTemplate`, `ListStacks`, `ListQueues`, `ListTables`,
+`ListUserPools`, `ListDistributions`, `ListTopics`,
+`DescribeLogGroups`, `ListDashboards`, `DescribeAlarms`,
+`ListFunctions`, `ListAllMyBuckets`, `GetCallerIdentity`).
+
+## 5. Publishing the repository to GitHub
+
+From the project root (git is initialised locally; no remote is set
+yet — adding a remote needs the owner in §1):
+
+```bash
+git status            # clean tree expected (see .gitignore)
+git log --oneline     # initial commit: "Initial commit: Serverless Media Processor (SAM + OIDC)"
+# After creating the empty repo on GitHub (no README/license — the
+# repo already has them):
+git remote add origin https://github.com/<GITHUB_OWNER>/serverless-media-processor.git
+git push -u origin main
+```
+
+What is / is not committed:
+- Committed: source, SAM template, workflows, policies, docs, tests,
+  `.env.example` files (placeholders only).
+- Never committed: `.env`, `*.pem`, `*.key`, credentials, `node_modules/`,
+  `frontend/dist/`, `.aws-sam/`, `__pycache__/`, `FINAL_DELIVERY/`
+  (build output — the ZIP is regenerated, not versioned).
+- No Terraform files exist in this repository.
+
+## 6. If the first deploy fails with AccessDenied
+
+1. Copy the exact denied action + resource ARN from the Actions log.
+2. Check it against `deploy-role-policy.json` — is the resource
+   outside `smp-media-processor-*` / `eu-central-1` / your account?
+   If so, the stack name, region or account placeholder is wrong;
+   fix the placeholder, do not widen the policy to `*`.
+3. If the action is genuinely required by SAM/CloudFormation for
+   this template and missing, add that one action, scoped to the
+   same resource prefix, and note it in the policy header.
+4. Never fix a denial by attaching `AdministratorAccess`.

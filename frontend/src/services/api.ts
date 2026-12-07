@@ -1,0 +1,80 @@
+import type { DashboardStats, Job, JobStatus, PresignedUpload, ProcessingSettings, SystemStats } from '../types';
+import { getIdToken } from './auth';
+
+/** Base URL comes only from VITE_API_URL — never hardcoded. */
+export const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+export const isApiConfigured = Boolean(API_URL && !API_URL.includes('<api-id>'));
+
+export class ApiNotConfiguredError extends Error {
+  constructor() { super('Backend API is not configured. Set VITE_API_URL (see .env.example).'); this.name = 'ApiNotConfiguredError'; }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (!isApiConfigured) throw new ApiNotConfiguredError();
+  const token = await getIdToken();
+  const res = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try { const body = await res.json(); message = body.message ?? body.error ?? message; } catch { /* keep default */ }
+    throw new Error(message);
+  }
+  if (res.status === 204) return undefined as T;
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  /** Ask the backend for a presigned S3 PUT URL, then upload directly to S3. */
+  async requestUpload(filename: string, contentType: string, sizeBytes: number, settings: ProcessingSettings): Promise<PresignedUpload> {
+    return request<PresignedUpload>('/uploads', {
+      method: 'POST',
+      body: JSON.stringify({ filename, contentType, sizeBytes, settings }),
+    });
+  },
+
+  async uploadToS3(uploadUrl: string, file: File, onProgress?: (pct: number) => void): Promise<void> {
+    // fetch has no upload progress; use XHR for a real progress bar.
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', uploadUrl);
+      xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (${xhr.status})`)));
+      xhr.onerror = () => reject(new Error('Upload failed — network error.'));
+      xhr.send(file);
+    });
+  },
+
+  async listJobs(status?: JobStatus | 'ALL', limit = 50): Promise<Job[]> {
+    const q = status && status !== 'ALL' ? `?status=${status}&limit=${limit}` : `?limit=${limit}`;
+    const data = await request<{ jobs: Job[] } | Job[]>(`/jobs${q}`);
+    return Array.isArray(data) ? data : data.jobs;
+  },
+
+  async getJob(jobId: string): Promise<Job> {
+    return request<Job>(`/jobs/${encodeURIComponent(jobId)}`);
+  },
+
+  async retryJob(jobId: string): Promise<Job> {
+    return request<Job>(`/jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST' });
+  },
+
+  async getDownloadUrl(jobId: string, outputKey?: string): Promise<{ url: string }> {
+    const q = outputKey ? `?output=${encodeURIComponent(outputKey)}` : '';
+    return request<{ url: string }>(`/jobs/${encodeURIComponent(jobId)}/download${q}`);
+  },
+
+  async getStats(): Promise<DashboardStats> {
+    return request<DashboardStats>('/stats');
+  },
+
+  async getSystemStats(): Promise<SystemStats> {
+    return request<SystemStats>('/stats/system');
+  },
+};
