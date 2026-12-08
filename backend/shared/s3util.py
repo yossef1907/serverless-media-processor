@@ -6,13 +6,29 @@ short-lived presigned GET URLs (default 1 h). No credentials are ever
 exposed to the frontend.
 """
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from shared import config
 
 
 def s3_client(region_name=None):
-    return boto3.client("s3", region_name=region_name or config.AWS_REGION)
+    region = region_name or config.AWS_REGION
+    # Force the REGIONAL S3 endpoint. Without endpoint_url, boto3
+    # signs presigned URLs against the global s3.amazonaws.com
+    # endpoint; S3 then answers the browser's PUT with a 307 redirect
+    # to the regional endpoint — and that redirect response carries
+    # no CORS headers, so browsers reject the upload as a network
+    # error while jobs sit at UPLOADED forever (seen live 2026-12-08:
+    # curl to a boto3 presigned URL returned 307 TemporaryRedirect
+    # to <bucket>.s3.eu-north-1.amazonaws.com). Virtual-hosted
+    # addressing keeps the familiar <bucket>.s3.<region> URL shape.
+    return boto3.client(
+        "s3",
+        region_name=region,
+        endpoint_url=f"https://s3.{region}.amazonaws.com",
+        config=Config(s3={"addressing_style": "virtual"}),
+    )
 
 
 def presigned_put_url(bucket: str, key: str, content_type: str,
