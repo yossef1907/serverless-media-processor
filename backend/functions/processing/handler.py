@@ -191,13 +191,13 @@ def _process_one(msg: dict) -> None:
         # Permanent failure: record it and consume the message.
         jobs.mark_failed(job_id, str(exc))
     except FileNotFoundError as exc:
-        # ffmpeg/ffprobe binary missing: the FFmpeg Lambda layer is
+        # ffmpeg binary missing: the FFmpeg Lambda layer is
         # not attached. Retrying cannot fix that, and without this
         # the job would sit at PROCESSING forever (the SQS redelivery
         # sees PROCESSING and returns early). Fail loudly instead.
         jobs.mark_failed(
             job_id,
-            f"Video processing needs ffmpeg/ffprobe ({exc}) — attach "
+            f"Video processing needs ffmpeg ({exc}) — attach "
             "the FFmpeg Lambda layer (deployment guide §6).")
     except jobs.InvalidTransitionError:
         raise  # state raced with another invocation: redeliver safely

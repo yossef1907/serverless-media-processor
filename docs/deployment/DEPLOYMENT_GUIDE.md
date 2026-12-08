@@ -103,12 +103,23 @@ Wait for CloudFront propagation (a few minutes), then open the
 
 ## 6. Video processing: ffmpeg Lambda layer (optional but required for video)
 
-The processing Lambda needs `ffmpeg`/`ffprobe` binaries. Image-only
+The processing Lambda needs the `ffmpeg` binary. Image-only
 processing works without this step. Without the layer, a video job
 does not hang any more — the processor marks it FAILED with
-"Video processing needs ffmpeg/ffprobe … attach the FFmpeg Lambda
+"Video processing needs ffmpeg … attach the FFmpeg Lambda
 layer", and a job that was already stuck at PROCESSING is reprocessed
 if it is redelivered more than 10 minutes after it started.
+
+**The layer must contain `ffmpeg` only — not `ffprobe`.** Lambda caps
+function code + layers at 250 MB unzipped. The processor package is
+~145 MB and the full ffmpeg+ffprobe static build is ~150 MB, so
+together they are ~301 MB and the deploy fails with
+"Function code combined with layers exceeds the maximum allowed size
+of 262144000 bytes" (seen live 2026-12-08, stack rolled back).
+Metadata probing uses `ffmpeg -i` instead, which prints the same
+duration / dimensions / codec. Direct `publish-layer-version` also
+fails for this zip (70 MB request limit, base64-inflated), so publish
+from S3.
 
 Build and publish the layer from CloudShell (static ffmpeg build,
 x86_64, includes H.264, VP9 and Opus, so both MP4 and WebM work),
@@ -118,10 +129,12 @@ then wire its ARN into the stack:
 cd /tmp && mkdir -p ffmpeg-layer/bin
 curl -sL https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o ffmpeg.tar.xz
 tar -xf ffmpeg.tar.xz
-cp ffmpeg-*-amd64-static/ffmpeg ffmpeg-*-amd64-static/ffprobe ffmpeg-layer/bin/
+cp ffmpeg-*-amd64-static/ffmpeg ffmpeg-layer/bin/
 cd ffmpeg-layer && zip -r ../ffmpeg-layer.zip bin && cd ..
+aws s3 cp /tmp/ffmpeg-layer.zip s3://smp-media-processor-original-dev/layers/ffmpeg-layer.zip --region eu-north-1
 LAYER_ARN=$(aws lambda publish-layer-version --layer-name ffmpeg \
-  --zip-file fileb:///tmp/ffmpeg-layer.zip --compatible-runtimes python3.12 \
+  --content S3Bucket=smp-media-processor-original-dev,S3Key=layers/ffmpeg-layer.zip \
+  --compatible-runtimes python3.12 \
   --region eu-north-1 --query 'LayerVersionArn' --output text)
 echo "Layer: $LAYER_ARN"
 ```

@@ -6,8 +6,8 @@ tested without AWS. Limits (binding): images <= 10 MB, videos
 resize): thumbnail 300, medium 800, large 1600.
 """
 import io
-import json
 import os
+import re
 import subprocess
 
 from PIL import Image, ImageDraw, ImageFont
@@ -120,22 +120,38 @@ def _run(cmd: list[str]) -> subprocess.CompletedProcess:
                           timeout=FFMPEG_TIMEOUT_SECONDS)
 
 
+_DURATION_RE = re.compile(r"Duration: (\d+):(\d+):([\d.]+)")
+_VIDEO_STREAM_RE = re.compile(
+    r"Stream #\d+:\d+.*Video: (\w+)[^,]*, [^,]*, (\d+)x(\d+)")
+_INPUT_FORMAT_RE = re.compile(r"Input #\d+, ([^,]+(?:,[^,]+)*), from ")
+
+
 def probe_video(path: str) -> dict:
-    """ffprobe metadata: duration, dimensions, codec. Raises on failure."""
-    result = _run(["ffprobe", "-v", "quiet", "-print_format", "json",
-                   "-show_format", "-show_streams", path])
-    if result.returncode != 0:
-        raise ValidationError(f"ffprobe failed: {result.stderr.strip()[:300]}")
-    info = json.loads(result.stdout or "{}")
-    video = next((s for s in info.get("streams", [])
-                  if s.get("codec_type") == "video"), {})
-    duration = float(info.get("format", {}).get("duration") or 0)
+    """Video metadata via ``ffmpeg -i`` — no ffprobe in the Lambda layer.
+
+    The layer ships ffmpeg only: ffprobe's ~75 MB would push the
+    function code + layer over Lambda's 250 MB limit (seen live:
+    301,444,972 bytes on 2026-12-08, deploy rolled back). ``ffmpeg -i``
+    with no output file prints the same metadata to stderr and exits
+    non-zero, which is expected here — only a missing Duration line
+    means the file could not be read.
+    """
+    result = _run(["ffmpeg", "-i", path])
+    text = result.stderr or ""
+    match = _DURATION_RE.search(text)
+    if not match:
+        raise ValidationError(
+            f"Could not read video metadata: {text.strip()[:300]}")
+    hours, minutes, seconds = match.groups()
+    duration = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    video = _VIDEO_STREAM_RE.search(text)
+    fmt = _INPUT_FORMAT_RE.search(text)
     return {
         "durationSeconds": duration,
-        "width": int(video.get("width") or 0),
-        "height": int(video.get("height") or 0),
-        "codec": video.get("codec_name"),
-        "format": info.get("format", {}).get("format_name"),
+        "width": int(video.group(2)) if video else 0,
+        "height": int(video.group(3)) if video else 0,
+        "codec": video.group(1) if video else None,
+        "format": fmt.group(1) if fmt else None,
         "sizeBytes": os.path.getsize(path),
     }
 

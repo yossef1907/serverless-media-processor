@@ -44,7 +44,7 @@ Parameters:
   FfmpegLayerArn:
     Type: String
     Default: ""
-    Description: "Optional ARN of a published ffmpeg/ffprobe Lambda layer (deployment guide §6). Empty = no layer; video jobs fail with a clear error instead of hanging."
+    Description: "Optional ARN of a published ffmpeg-only Lambda layer (deployment guide §6). The layer must contain ffmpeg only — ffprobe would push the function + layer over Lambda's 250 MB limit. Empty = no layer; video jobs fail with a clear error instead of hanging."
 
 Conditions:
   HasFrontendBucket: !Not [!Equals [!Ref FrontendBucketName, ""]]
@@ -467,7 +467,7 @@ Resources:
 
   # -------------------------------------------------------------------------
   # Lambda — media processor (SQS-triggered). Pillow + ffmpeg layer note:
-  # ffmpeg/ffprobe must be supplied via a Lambda layer (see
+  # ffmpeg must be supplied via a Lambda layer (see
   # docs/deployment/DEPLOYMENT_GUIDE.md); image-only processing works
   # without it. Least privilege: read originals, write processed,
   # DynamoDB jobs, SQS receive/delete, Logs only.
@@ -482,7 +482,7 @@ Resources:
       Timeout: 300
       ReservedConcurrentExecutions: !Ref ProcessorReservedConcurrency
       EphemeralStorage: {Size: 1024}  # /tmp for ffmpeg work files
-      # ffmpeg/ffprobe layer (deployment guide §6). Empty parameter =
+      # ffmpeg-only layer (deployment guide §6). Empty parameter =
       # no layer; video jobs then fail with a clear error message.
       Layers: !If [HasFfmpegLayer, [!Ref FfmpegLayerArn], !Ref "AWS::NoValue"]
       Environment:

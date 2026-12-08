@@ -3,7 +3,7 @@
 Rules (binding, see PROJECT_STATUS.md):
 - Images: jpg / jpeg / png / webp / gif, max 10 MB.
 - Videos: mp4 / mov / webm, max 50 MB and max 60 s duration
-  (duration is checked after upload with ffprobe; size is checked here).
+  (duration is checked after upload with ffmpeg -i; size is checked here).
 - Conversion uploads: any source format the conversion registry
   accepts, max 50 MB; the conversion itself is validated against the
   registry (only ``supported`` conversions run in Lambda).
@@ -302,7 +302,7 @@ def validate_processing_options(options: dict | None) -> dict:
 
 
 def validate_video_duration(duration_seconds: float) -> None:
-    """Enforce the 60 s video limit (checked with ffprobe after upload)."""
+    """Enforce the 60 s video limit (checked with ffmpeg -i after upload)."""
     if duration_seconds is None:
         raise ValidationError("Could not determine video duration")
     if duration_seconds > MAX_VIDEO_SECONDS:

@@ -432,7 +432,7 @@ def convert_audio(data: bytes, filename: str, target: str, params: dict,
 
 def _split_audio(in_path: str, tmpdir: str, params: dict) -> list[dict]:
     parts = max(2, min(6, int(params.get("parts", 2))))
-    meta = probe_video(in_path)  # ffprobe works for audio too
+    meta = probe_video(in_path)  # ffmpeg -i works for audio too
     total = meta.get("duration_seconds") or 0
     seg = max(1, total / parts)
     ext = _extension(in_path)
