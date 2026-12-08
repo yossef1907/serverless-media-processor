@@ -31,7 +31,7 @@ export default function Navbar() {
           </button>
           {user ? (
             <>
-              <span className="hidden max-w-40 truncate text-sm text-slate-500 md:inline">{user.username}</span>
+              <span className="hidden max-w-64 truncate text-sm text-slate-500 md:inline" title={user.email ?? user.username}>{user.email ?? user.username}</span>
               <button className="btn-secondary !px-3 !py-2" onClick={async () => { await signOut(); navigate('/'); }}>
                 <LogOut className="h-4 w-4" /> Logout
               </button>

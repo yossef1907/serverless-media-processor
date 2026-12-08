@@ -1,5 +1,5 @@
 import { Amplify } from 'aws-amplify';
-import { fetchAuthSession, getCurrentUser, signIn, signOut, signUp, confirmSignUp, resendSignUpCode } from 'aws-amplify/auth';
+import { confirmResetPassword, fetchAuthSession, fetchUserAttributes, getCurrentUser, resetPassword, signIn, signOut, signUp, confirmSignUp, resendSignUpCode } from 'aws-amplify/auth';
 
 /**
  * Cognito configuration — all values come from VITE_ env vars (see .env.example).
@@ -37,7 +37,17 @@ export async function getCurrentUserInfo() {
   if (!isAuthConfigured) return null;
   try {
     const user = await getCurrentUser();
-    return { username: user.username, userId: user.userId };
+    // Cognito's `username` is the internal sub UUID (e.g.
+    // 40fc191c-b0a1-...), not the email — show the email instead.
+    // Prefer the verified `email` attribute, fall back to the login
+    // id from the last sign-in.
+    let email: string | undefined;
+    try {
+      const attrs = await fetchUserAttributes();
+      email = attrs.email ?? undefined;
+    } catch { /* fall through to loginId */ }
+    email ??= user.signInDetails?.loginId ?? undefined;
+    return { username: user.username, userId: user.userId, email };
   } catch {
     return null;
   }
@@ -57,6 +67,16 @@ export async function confirmRegistration(email: string, code: string) {
 
 export async function resendRegistrationCode(email: string) {
   return resendSignUpCode({ username: email });
+}
+
+/** Forgot password, step 1: email a reset code to the user. */
+export async function requestPasswordReset(email: string) {
+  return resetPassword({ username: email });
+}
+
+/** Forgot password, step 2: set the new password with the emailed code. */
+export async function confirmPasswordReset(email: string, code: string, newPassword: string) {
+  return confirmResetPassword({ username: email, confirmationCode: code.trim(), newPassword });
 }
 
 export async function logout() {
