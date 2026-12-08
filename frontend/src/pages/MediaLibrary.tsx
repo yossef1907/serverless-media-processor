@@ -35,7 +35,7 @@ export default function MediaLibrary() {
                 <p className="mt-3 truncate font-semibold" title={job.originalFilename}>{job.originalFilename}</p>
                 <p className="mt-1 text-xs text-slate-500">Original {formatBytes(job.originalSizeBytes)} → Processed {formatBytes(job.processedSizeBytes)} · {saving}% smaller</p>
                 {job.outputs && <p className="mt-1 text-xs text-slate-500">Outputs: {job.outputs.map((o) => o.label).join(', ')}</p>}
-                <button className="btn-secondary mt-3 !px-3 !py-1.5 !text-xs" onClick={async () => { const { url } = await api.getDownloadUrl(job.jobId); window.open(url, '_blank', 'noopener'); }}>
+                <button className="btn-secondary mt-3 !px-3 !py-1.5 !text-xs" onClick={async () => { await api.openFirstProcessed(job.jobId); }}>
                   <Download className="h-3.5 w-3.5" /> Download
                 </button>
               </div>

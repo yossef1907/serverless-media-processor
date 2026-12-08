@@ -21,8 +21,7 @@ export default function JobCard({ job, onRetry }: { job: Job; onRetry?: (jobId: 
   async function handleDownload() {
     setError(''); setDownloading(true);
     try {
-      const { url } = await api.getDownloadUrl(job.jobId);
-      window.open(url, '_blank', 'noopener');
+      await api.openFirstProcessed(job.jobId);
     } catch (e) { setError(e instanceof Error ? e.message : 'Download failed.'); }
     finally { setDownloading(false); }
   }

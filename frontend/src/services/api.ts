@@ -90,9 +90,17 @@ export const api = {
     return request<Job>(`/jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST' });
   },
 
-  async getDownloadUrl(jobId: string, outputKey?: string): Promise<{ url: string }> {
+  async getDownloadUrl(jobId: string, outputKey?: string): Promise<{ files: { label: string; filename: string; url: string }[] }> {
     const q = outputKey ? `?output=${encodeURIComponent(outputKey)}` : '';
-    return request<{ url: string }>(`/jobs/${encodeURIComponent(jobId)}/download${q}`);
+    return request<{ files: { label: string; filename: string; url: string }[] }>(`/jobs/${encodeURIComponent(jobId)}/download${q}`);
+  },
+
+  /** Open the first processed output for a job (falls back to the original). */
+  async openFirstProcessed(jobId: string): Promise<void> {
+    const { files } = await this.getDownloadUrl(jobId);
+    const target = files.find((f) => f.label !== 'original') ?? files[0];
+    if (!target?.url) throw new Error('No downloadable file for this job yet.');
+    window.open(target.url, '_blank', 'noopener');
   },
 
   async getStats(): Promise<DashboardStats> {
