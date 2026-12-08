@@ -12,6 +12,7 @@ export interface DownloadFile {
   filename: string;
   url: string;
   sizeBytes?: number;
+  contentType?: string;
 }
 
 export interface Job {

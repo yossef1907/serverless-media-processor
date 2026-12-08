@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, FileImage, FileVideo } from 'lucide-react';
+import { Download, FileArchive, FileAudio, FileImage, FileText, FileVideo } from 'lucide-react';
 import { api, isApiConfigured } from '../services/api';
 import type { DownloadFile, Job } from '../types';
 import EmptyState from '../components/EmptyState';
@@ -56,7 +56,12 @@ export default function MediaLibrary() {
             const saving = job.processedSizeBytes ? savingsPercent(job.originalSizeBytes, job.processedSizeBytes) : 0;
             const files = filesByJob[job.jobId] ?? [];
             const processed = files.filter((f) => f.label !== 'original');
-            const preview = files.find((f) => f.label === 'thumbnail')?.url ?? processed[0]?.url;
+            const previewFile = files.find((f) => f.label === 'thumbnail') ?? processed[0];
+            const preview = previewFile?.url;
+            // Only real images get an <img> preview: a conversion output
+            // such as a .txt/.pdf/.docx would otherwise render as a broken
+            // image. Documents, audio and archives get a file icon instead.
+            const isImagePreview = !!previewFile && (previewFile.contentType?.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|bmp)$/i.test(previewFile.filename));
             const mainFile = files.find((f) => f.label === 'large') ?? processed[0] ?? files[0];
             // Video jobs play in the library: the compressed output as
             // the <video> source, the 1 s thumbnail as its poster.
@@ -64,6 +69,7 @@ export default function MediaLibrary() {
             const isVideo = job.mediaType === 'video';
             const videoFile = files.find((f) => f.label === 'compressed');
             const poster = files.find((f) => f.label === 'thumbnail')?.url;
+            const FileIcon = isVideo ? FileVideo : job.mediaType === 'audio' ? FileAudio : job.mediaType === 'archive' ? FileArchive : job.mediaType === 'pdf' || job.mediaType === 'document' || job.mediaType === 'spreadsheet' ? FileText : FileImage;
             return (
               <div key={job.jobId} className="card">
                 {isVideo && videoFile ? (
@@ -74,11 +80,11 @@ export default function MediaLibrary() {
                     preload="metadata"
                     className="h-40 w-full rounded-xl bg-black object-cover"
                   />
-                ) : preview ? (
+                ) : isImagePreview && preview ? (
                   <img src={preview} alt={job.originalFilename} className="h-40 w-full rounded-xl object-cover" loading="lazy" />
                 ) : (
                   <div className="flex h-40 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800">
-                    {job.mediaType === 'video' ? <FileVideo className="h-10 w-10 text-violet-500" /> : <FileImage className="h-10 w-10 text-brand-500" />}
+                    <FileIcon className="h-10 w-10 text-brand-500" />
                   </div>
                 )}
                 <p className="mt-3 truncate font-semibold" title={job.originalFilename}>{job.originalFilename}</p>

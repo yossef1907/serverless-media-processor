@@ -230,6 +230,9 @@ export default function ConversionCenter() {
             <Download className="h-3.5 w-3.5" /> {zipping ? 'Zipping…' : 'Download selected as ZIP'}
           </button>
         </div>
+        {conversionJobs.some((j) => j.status !== 'COMPLETED') && (
+          <p className="mt-2 text-xs text-slate-500">Only completed conversions can be selected for ZIP download — a job still shows UPLOADED while it waits to be processed.</p>
+        )}
         {conversionJobs.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">No conversions yet — your converted files will appear here with a before / after size comparison.</p>
         ) : (

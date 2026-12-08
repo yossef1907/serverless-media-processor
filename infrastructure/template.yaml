@@ -141,62 +141,19 @@ Resources:
             ExpirationInDays: 30
       NotificationConfiguration:
         QueueConfigurations:
+          # One prefix-only rule: EVERY file under uploads/ must reach
+          # the processor — not just images/videos. The old suffix list
+          # (.jpg/.png/.mp4/...) silently dropped document, spreadsheet,
+          # archive and audio uploads, so Conversion Center jobs for
+          # .pdf/.docx/.xlsx/.zip/.mp3 sat at UPLOADED forever (seen live
+          # 2026-12-08 with a PDF->TXT job). The ffmpeg layer zip lives
+          # under layers/, not uploads/, so nothing else triggers.
           - Event: s3:ObjectCreated:*
             Queue: !GetAtt ProcessingQueue.Arn
             Filter:
               S3Key:
                 Rules:
                   - {Name: prefix, Value: uploads/}
-                  - {Name: suffix, Value: .jpg}
-          - Event: s3:ObjectCreated:*
-            Queue: !GetAtt ProcessingQueue.Arn
-            Filter:
-              S3Key:
-                Rules:
-                  - {Name: prefix, Value: uploads/}
-                  - {Name: suffix, Value: .jpeg}
-          - Event: s3:ObjectCreated:*
-            Queue: !GetAtt ProcessingQueue.Arn
-            Filter:
-              S3Key:
-                Rules:
-                  - {Name: prefix, Value: uploads/}
-                  - {Name: suffix, Value: .png}
-          - Event: s3:ObjectCreated:*
-            Queue: !GetAtt ProcessingQueue.Arn
-            Filter:
-              S3Key:
-                Rules:
-                  - {Name: prefix, Value: uploads/}
-                  - {Name: suffix, Value: .webp}
-          - Event: s3:ObjectCreated:*
-            Queue: !GetAtt ProcessingQueue.Arn
-            Filter:
-              S3Key:
-                Rules:
-                  - {Name: prefix, Value: uploads/}
-                  - {Name: suffix, Value: .gif}
-          - Event: s3:ObjectCreated:*
-            Queue: !GetAtt ProcessingQueue.Arn
-            Filter:
-              S3Key:
-                Rules:
-                  - {Name: prefix, Value: uploads/}
-                  - {Name: suffix, Value: .mp4}
-          - Event: s3:ObjectCreated:*
-            Queue: !GetAtt ProcessingQueue.Arn
-            Filter:
-              S3Key:
-                Rules:
-                  - {Name: prefix, Value: uploads/}
-                  - {Name: suffix, Value: .mov}
-          - Event: s3:ObjectCreated:*
-            Queue: !GetAtt ProcessingQueue.Arn
-            Filter:
-              S3Key:
-                Rules:
-                  - {Name: prefix, Value: uploads/}
-                  - {Name: suffix, Value: .webm}
 
   ProcessedBucket:
     Type: AWS::S3::Bucket
