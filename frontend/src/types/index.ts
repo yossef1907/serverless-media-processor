@@ -7,6 +7,13 @@ export interface JobOutput {
   contentType?: string;
 }
 
+export interface DownloadFile {
+  label: string;
+  filename: string;
+  url: string;
+  sizeBytes?: number;
+}
+
 export interface Job {
   jobId: string;
   userId: string;

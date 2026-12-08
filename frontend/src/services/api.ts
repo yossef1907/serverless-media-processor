@@ -1,4 +1,4 @@
-import type { DashboardStats, Job, JobStatus, PresignedUpload, ProcessingSettings, SystemStats } from '../types';
+import type { DashboardStats, DownloadFile, Job, JobStatus, PresignedUpload, ProcessingSettings, SystemStats } from '../types';
 import { getIdToken } from './auth';
 
 /** Base URL comes only from VITE_API_URL — never hardcoded. */
@@ -90,17 +90,24 @@ export const api = {
     return request<Job>(`/jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST' });
   },
 
-  async getDownloadUrl(jobId: string, outputKey?: string): Promise<{ files: { label: string; filename: string; url: string }[] }> {
+  async getDownloadUrl(jobId: string, outputKey?: string): Promise<{ files: DownloadFile[] }> {
     const q = outputKey ? `?output=${encodeURIComponent(outputKey)}` : '';
-    return request<{ files: { label: string; filename: string; url: string }[] }>(`/jobs/${encodeURIComponent(jobId)}/download${q}`);
+    return request<{ files: DownloadFile[] }>(`/jobs/${encodeURIComponent(jobId)}/download${q}`);
   },
 
-  /** Open the first processed output for a job (falls back to the original). */
-  async openFirstProcessed(jobId: string): Promise<void> {
-    const { files } = await this.getDownloadUrl(jobId);
-    const target = files.find((f) => f.label !== 'original') ?? files[0];
-    if (!target?.url) throw new Error('No downloadable file for this job yet.');
-    window.open(target.url, '_blank', 'noopener');
+  /** Save a presigned URL straight to the user's device as a file. */
+  async downloadLocal(url: string, filename: string): Promise<void> {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
   },
 
   async getStats(): Promise<DashboardStats> {

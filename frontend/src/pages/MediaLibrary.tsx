@@ -1,19 +1,46 @@
 import { useEffect, useState } from 'react';
 import { Download, FileImage, FileVideo } from 'lucide-react';
 import { api, isApiConfigured } from '../services/api';
-import type { Job } from '../types';
+import type { DownloadFile, Job } from '../types';
 import EmptyState from '../components/EmptyState';
 import { formatBytes, savingsPercent } from '../utils/format';
 
 export default function MediaLibrary() {
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [filesByJob, setFilesByJob] = useState<Record<string, DownloadFile[]>>({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isApiConfigured) { setLoading(false); return; }
     api.listJobs('COMPLETED', 100).then(setJobs).catch((e) => setError(e instanceof Error ? e.message : 'Failed to load library.')).finally(() => setLoading(false));
   }, []);
+
+  // Fetch the presigned download URLs for each completed job, so cards
+  // can show the real processed photo and offer per-file local downloads.
+  useEffect(() => {
+    const completed = jobs.filter((j) => j.status === 'COMPLETED');
+    if (completed.length === 0) return;
+    let cancelled = false;
+    Promise.allSettled(completed.map(async (j) => {
+      const { files } = await api.getDownloadUrl(j.jobId);
+      return [j.jobId, files] as const;
+    })).then((results) => {
+      if (cancelled) return;
+      const map: Record<string, DownloadFile[]> = {};
+      for (const r of results) if (r.status === 'fulfilled') map[r.value[0]] = r.value[1];
+      setFilesByJob(map);
+    });
+    return () => { cancelled = true; };
+  }, [jobs]);
+
+  async function downloadLocally(jobId: string, file: DownloadFile) {
+    setDownloading(`${jobId}:${file.label}`);
+    try { await api.downloadLocal(file.url, file.filename); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Download failed.'); }
+    finally { setDownloading(null); }
+  }
 
   if (!isApiConfigured) return <EmptyState title="Backend not connected" body="Set VITE_API_URL to load your processed media. Previews and downloads use short-lived presigned URLs." />;
 
@@ -27,17 +54,42 @@ export default function MediaLibrary() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {completed.map((job) => {
             const saving = job.processedSizeBytes ? savingsPercent(job.originalSizeBytes, job.processedSizeBytes) : 0;
+            const files = filesByJob[job.jobId] ?? [];
+            const processed = files.filter((f) => f.label !== 'original');
+            const preview = files.find((f) => f.label === 'thumbnail')?.url ?? processed[0]?.url;
+            const mainFile = files.find((f) => f.label === 'large') ?? processed[0] ?? files[0];
             return (
               <div key={job.jobId} className="card">
-                <div className="flex h-32 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800">
-                  {job.mediaType === 'video' ? <FileVideo className="h-10 w-10 text-violet-500" /> : <FileImage className="h-10 w-10 text-brand-500" />}
-                </div>
+                {preview ? (
+                  <img src={preview} alt={job.originalFilename} className="h-40 w-full rounded-xl object-cover" loading="lazy" />
+                ) : (
+                  <div className="flex h-40 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800">
+                    {job.mediaType === 'video' ? <FileVideo className="h-10 w-10 text-violet-500" /> : <FileImage className="h-10 w-10 text-brand-500" />}
+                  </div>
+                )}
                 <p className="mt-3 truncate font-semibold" title={job.originalFilename}>{job.originalFilename}</p>
                 <p className="mt-1 text-xs text-slate-500">Original {formatBytes(job.originalSizeBytes)} → Processed {formatBytes(job.processedSizeBytes)} · {saving}% smaller</p>
                 {job.outputs && <p className="mt-1 text-xs text-slate-500">Outputs: {job.outputs.map((o) => o.label).join(', ')}</p>}
-                <button className="btn-secondary mt-3 !px-3 !py-1.5 !text-xs" onClick={async () => { await api.openFirstProcessed(job.jobId); }}>
-                  <Download className="h-3.5 w-3.5" /> Download
-                </button>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    className="btn-secondary !px-3 !py-1.5 !text-xs"
+                    disabled={!mainFile || downloading !== null}
+                    onClick={() => mainFile && downloadLocally(job.jobId, mainFile)}
+                  >
+                    <Download className="h-3.5 w-3.5" /> {downloading ? 'Saving…' : 'Download'}
+                  </button>
+                  {files.map((f) => (
+                    <button
+                      key={f.label}
+                      className="rounded-full border border-slate-200 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                      disabled={downloading !== null}
+                      title={`Save ${f.filename} (${formatBytes(f.sizeBytes)}) to this device`}
+                      onClick={() => downloadLocally(job.jobId, f)}
+                    >
+                      {f.label}{f.sizeBytes ? ` · ${formatBytes(f.sizeBytes)}` : ''}
+                    </button>
+                  ))}
+                </div>
               </div>
             );
           })}

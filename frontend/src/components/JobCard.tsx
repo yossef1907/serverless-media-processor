@@ -21,7 +21,10 @@ export default function JobCard({ job, onRetry }: { job: Job; onRetry?: (jobId: 
   async function handleDownload() {
     setError(''); setDownloading(true);
     try {
-      await api.openFirstProcessed(job.jobId);
+      const { files } = await api.getDownloadUrl(job.jobId);
+      const target = files.find((f) => f.label !== 'original') ?? files[0];
+      if (!target?.url) throw new Error('No downloadable file for this job yet.');
+      await api.downloadLocal(target.url, target.filename);
     } catch (e) { setError(e instanceof Error ? e.message : 'Download failed.'); }
     finally { setDownloading(false); }
   }
