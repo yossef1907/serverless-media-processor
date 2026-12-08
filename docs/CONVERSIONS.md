@@ -21,7 +21,7 @@ backend and this document cannot drift apart.
 
 - Upscaling from a low resolution (e.g. 240p to 720p) does not restore detail that was never in the original file. Real improvement needs AI upscaling, and the result is an estimate, not a guaranteed restoration of the original detail. رفع الدقة لا يعيد التفاصيل الأصلية المفقودة تلقائيًا؛ التحسين الحقيقي يحتاج AI Upscaling، وقد تكون النتيجة تقديرية.
 
-## Totals: 316 conversions — 203 supported, 106 need an engine, 7 planned
+## Totals: 317 conversions — 205 supported, 105 need an engine, 7 planned
 
 ## Documents
 
@@ -207,12 +207,13 @@ backend and this document cannot drift apart.
 | pdf | pptx | needs_engine | libreoffice | PowerPoint needs the LibreOffice engine. |
 | pptx | jpg | needs_engine | libreoffice | Slide rendering needs the LibreOffice engine. |
 | pptx | png | needs_engine | libreoffice | Slide rendering needs the LibreOffice engine. |
-| pptx | html | needs_engine | libreoffice | PowerPoint needs the LibreOffice engine. |
+| pptx | html | supported | python-pptx | Basic text HTML — slide layout and design are not preserved. |
 | html | pptx | needs_engine | libreoffice | PowerPoint needs the LibreOffice engine. |
 | pptx | mp4 | needs_engine | libreoffice | Slide-to-video needs the LibreOffice engine. |
 | pptx | gif | needs_engine | libreoffice | PowerPoint needs the LibreOffice engine. |
 | pptx | odp | needs_engine | libreoffice | PowerPoint needs the LibreOffice engine. |
 | odp | pptx | needs_engine | libreoffice | PowerPoint needs the LibreOffice engine. |
+| pptx | txt | supported | python-pptx | Extracts the text of every slide (no slide rendering). |
 
 ## Video
 

@@ -19,7 +19,7 @@ export interface Job {
   jobId: string;
   userId: string;
   originalFilename: string;
-  mediaType: 'image' | 'video' | 'audio' | 'pdf' | 'document' | 'spreadsheet' | 'archive';
+  mediaType: 'image' | 'video' | 'audio' | 'pdf' | 'document' | 'spreadsheet' | 'archive' | 'presentation';
   contentType: string;
   originalSizeBytes: number;
   processedSizeBytes?: number;

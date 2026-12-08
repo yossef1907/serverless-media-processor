@@ -81,6 +81,9 @@ def test_media_type_detection():
     assert media_type("a.txt") == "document"
     assert media_type("a.pdf") == "pdf"
     assert media_type("a.mp3") == "audio"
+    assert media_type("a.pptx") == "presentation"
+    assert media_type("a.ppt") == "presentation"
+    assert media_type("a.unknown") is None
     assert media_type("a.xlsx") == "spreadsheet"
     assert media_type("a.zip") == "archive"
     assert media_type("a.unknown") is None

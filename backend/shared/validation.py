@@ -24,6 +24,10 @@ DOCUMENT_EXTENSIONS = {"docx", "doc", "txt", "html", "rtf", "odt", "epub"}
 SPREADSHEET_EXTENSIONS = {"xlsx", "xls", "csv", "ods", "json", "xml"}
 ARCHIVE_EXTENSIONS = {"zip", "7z", "tar", "gz"}
 PDF_EXTENSIONS = {"pdf"}
+# .ppt/.odp are recognised so uploads validate, but only .pptx can be
+# converted in Lambda (python-pptx text extraction); the legacy and
+# ODP formats still need LibreOffice.
+PRESENTATION_EXTENSIONS = {"pptx", "ppt", "odp"}
 
 IMAGE_MIME_TYPES = {
     "image/jpeg",
@@ -101,7 +105,8 @@ def _extension(filename: str) -> str:
 def media_type(filename: str):
     """Return the media kind for a supported extension, else None.
 
-    Kinds: image, video, audio, pdf, document, spreadsheet, archive.
+    Kinds: image, video, audio, pdf, document, spreadsheet, archive,
+    presentation.
     """
     ext = _extension(filename)
     if ext in IMAGE_EXTENSIONS:
@@ -118,6 +123,8 @@ def media_type(filename: str):
         return "spreadsheet"
     if ext in ARCHIVE_EXTENSIONS:
         return "archive"
+    if ext in PRESENTATION_EXTENSIONS:
+        return "presentation"
     return None
 
 

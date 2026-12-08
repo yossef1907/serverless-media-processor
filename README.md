@@ -33,9 +33,9 @@ when idle.
 - **Results** — preview, download via short-lived presigned URLs, compression savings,
   processing history, analytics and a monitoring page (real API data only).
 - **Conversion Center** (`/convert`) — a full file-conversion platform on the same
-  pipeline: 316 conversions across documents, images, video, audio, PDF tools,
+  pipeline: 317 conversions across documents, images, video, audio, PDF tools,
   spreadsheets, archives and AI, driven by one registry
-  (`backend/shared/conversions.py`, served by `GET /conversions`). **203 run today**
+  (`backend/shared/conversions.py`, served by `GET /conversions`). **205 run today**
   in Lambda — image formats incl. AVIF, video/audio formats and resolution via
   FFmpeg, PDF tools via PyMuPDF (split, rotate, protect, watermark, extract
   text/images/tables, PDF→images), document text conversions (DOCX↔TXT, TXT→PDF,

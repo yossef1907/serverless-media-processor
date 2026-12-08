@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, FileArchive, FileAudio, FileImage, FileText, FileVideo } from 'lucide-react';
+import { Download, FileArchive, FileAudio, FileImage, FileText, FileVideo, Presentation } from 'lucide-react';
 import { api, isApiConfigured } from '../services/api';
 import type { DownloadFile, Job } from '../types';
 import EmptyState from '../components/EmptyState';
@@ -69,7 +69,7 @@ export default function MediaLibrary() {
             const isVideo = job.mediaType === 'video';
             const videoFile = files.find((f) => f.label === 'compressed');
             const poster = files.find((f) => f.label === 'thumbnail')?.url;
-            const FileIcon = isVideo ? FileVideo : job.mediaType === 'audio' ? FileAudio : job.mediaType === 'archive' ? FileArchive : job.mediaType === 'pdf' || job.mediaType === 'document' || job.mediaType === 'spreadsheet' ? FileText : FileImage;
+            const FileIcon = isVideo ? FileVideo : job.mediaType === 'audio' ? FileAudio : job.mediaType === 'archive' ? FileArchive : job.mediaType === 'presentation' ? Presentation : job.mediaType === 'pdf' || job.mediaType === 'document' || job.mediaType === 'spreadsheet' ? FileText : FileImage;
             return (
               <div key={job.jobId} className="card">
                 {isVideo && videoFile ? (

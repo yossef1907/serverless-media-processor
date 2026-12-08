@@ -2,7 +2,8 @@
 
 Routes a job's ``processingOptions.conversion`` ({category, target,
 params}) to the engine that can do it — Pillow, ffmpeg, PyMuPDF,
-python-docx, reportlab, py7zr, openpyxl or the standard library.
+python-docx, python-pptx, reportlab, py7zr, openpyxl or the standard
+library.
 
 Every handler returns outputs in the same shape as ``process_image``:
 ``[{label, extension, data, content_type, width?, height?}]`` so the
@@ -13,6 +14,7 @@ Only conversions the registry marks ``supported`` reach this module
 else raises ValidationError with the honest reason.
 """
 import csv
+import html as _html
 import io
 import json
 import os
@@ -733,6 +735,80 @@ def _docx_to_html(data: bytes) -> bytes:
     return "\n".join(parts).encode("utf-8")
 
 
+def _pptx_slide_texts(data: bytes) -> list[list[str]]:
+    """Text of every slide: one list of lines per slide.
+
+    Recurses into grouped shapes and tables; notes are skipped
+    (they are speaker notes, not slide content). Only .pptx works —
+    the legacy .ppt binary and .odp need LibreOffice.
+    """
+    import pptx
+    from pptx.enum.shapes import MSO_SHAPE_TYPE
+
+    def shape_lines(shape) -> list[str]:
+        lines = []
+        if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+            for sub in shape.shapes:
+                lines.extend(shape_lines(sub))
+        elif shape.has_table:
+            for row in shape.table.rows:
+                for cell in row.cells:
+                    lines.extend(t for t in
+                                 (p.text for p in cell.text_frame.paragraphs)
+                                 if t.strip())
+        elif shape.has_text_frame:
+            lines.extend(p.text for p in shape.text_frame.paragraphs
+                         if p.text.strip())
+        return lines
+
+    prs = pptx.Presentation(io.BytesIO(data))
+    return [[line for shape in slide.shapes
+             for line in shape_lines(shape)]
+            for slide in prs.slides]
+
+
+def _pptx_to_text(data: bytes) -> str:
+    parts = []
+    for i, lines in enumerate(_pptx_slide_texts(data), 1):
+        parts.append(f"Slide {i}")
+        parts.extend(lines)
+        parts.append("")
+    return "\n".join(parts).strip() + "\n"
+
+
+def _pptx_to_html(data: bytes) -> bytes:
+    parts = ["<html><body>"]
+    for i, lines in enumerate(_pptx_slide_texts(data), 1):
+        parts.append(f"<section><h2>Slide {i}</h2>")
+        for line in lines:
+            tag = "h3" if line == lines[0] and len(lines) > 1 else "p"
+            parts.append(f"<{tag}>{_html.escape(line)}</{tag}>")
+        parts.append("</section>")
+    parts.append("</body></html>")
+    return "\n".join(parts).encode("utf-8")
+
+
+def convert_presentation(data: bytes, filename: str, target: str,
+                         params: dict) -> list[dict]:
+    """PowerPoint text extraction via python-pptx.
+
+    Only .pptx works: slide rendering (JPG/PNG/PDF/video) and the
+    legacy .ppt / .odp formats need LibreOffice, which does not fit in
+    Lambda. TXT extracts every slide's text; HTML is the same text in
+    a simple per-slide document — layout and design are not preserved.
+    """
+    if _extension(filename) != "pptx":
+        raise ValidationError(
+            "Only .pptx presentations can be converted to text/HTML — "
+            ".ppt and .odp need the LibreOffice engine")
+    if target == "txt":
+        return [_out("converted", "txt",
+                     _pptx_to_text(data).encode("utf-8"))]
+    if target == "html":
+        return [_out("converted", "html", _pptx_to_html(data))]
+    raise ValidationError(f"Cannot convert a presentation to .{target}")
+
+
 def _html_to_docx(data: bytes) -> bytes:
     parser = _HTMLToText()
     parser.feed(data.decode("utf-8", "replace"))
@@ -1079,6 +1155,8 @@ def run_conversion(data: bytes, filename: str, conversion: dict,
         return process_pdf(data, target, params)
     if category in ("documents", "spreadsheets"):
         return convert_document(data, filename, target, params)
+    if category == "presentations":
+        return convert_presentation(data, filename, target, params)
     if category == "archives":
         return process_archive(data, filename, target, tmpdir)
     raise ValidationError(f"Unsupported conversion category: {category}")

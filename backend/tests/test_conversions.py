@@ -2,7 +2,7 @@
 
 Covers the Conversion Center engine: every supported handler is
 exercised with real bytes (Pillow, ffmpeg, PyMuPDF, python-docx,
-reportlab, py7zr, openpyxl), plus the registry honesty checks and
+python-pptx, reportlab, py7zr, openpyxl), plus the registry honesty checks and
 the GET /conversions + POST /downloads/zip routes.
 """
 import io
@@ -228,6 +228,52 @@ def test_document_conversions():
                                     {"category": "documents", "target": "html"},
                                     tempfile.mkdtemp())
     assert b"hello world" in html[0]["data"]
+
+
+def _pptx_bytes() -> bytes:
+    import pptx
+    prs = pptx.Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[0])
+    slide.shapes.title.text = "Quarterly Results"
+    slide.placeholders[1].text = "Revenue grew 12% this quarter."
+    buf = io.BytesIO()
+    prs.save(buf)
+    return buf.getvalue()
+
+
+def test_presentation_text_extraction():
+    data = _pptx_bytes()
+    txt = converter.run_conversion(data, "deck.pptx",
+                                   {"category": "presentations",
+                                    "target": "txt"},
+                                   tempfile.mkdtemp())
+    text = txt[0]["data"].decode("utf-8")
+    assert "Slide 1" in text
+    assert "Quarterly Results" in text and "Revenue grew 12%" in text
+    assert txt[0]["extension"] == "txt"
+    html = converter.run_conversion(data, "deck.pptx",
+                                    {"category": "presentations",
+                                     "target": "html"},
+                                    tempfile.mkdtemp())
+    assert b"<h2>Slide 1</h2>" in html[0]["data"]
+    assert b"Quarterly Results" in html[0]["data"]
+    assert conversions.is_supported("presentations", "pptx", "txt")
+    assert conversions.is_supported("presentations", "pptx", "html")
+    assert not conversions.is_supported("presentations", "pptx", "pdf")
+    # The legacy .ppt binary still needs LibreOffice.
+    with pytest.raises(ValidationError):
+        converter.run_conversion(data, "deck.ppt",
+                                 {"category": "presentations",
+                                  "target": "txt"},
+                                 tempfile.mkdtemp())
+    # Upload validation accepts .pptx as a conversion source.
+    meta = validate_upload("deck.pptx",
+                           "application/vnd.openxmlformats-officedocument"
+                           ".presentationml.presentation",
+                           1024, conversion=validate_conversion_spec(
+                               {"category": "presentations",
+                                "target": "txt"}))
+    assert meta["media_type"] == "presentation"
 
 
 def test_spreadsheet_conversions():

@@ -8,7 +8,8 @@ so the UI can never offer a conversion the backend cannot do.
 
 Statuses:
   supported     runs today in Lambda (Pillow / ffmpeg / PyMuPDF /
-                python-docx / reportlab / py7zr / openpyxl / stdlib)
+                python-docx / python-pptx / reportlab / py7zr /
+                openpyxl / stdlib)
   needs_engine  architecturally supported, but the engine is not
                 installed (LibreOffice, Tesseract, rembg, Polly,
                 Transcribe, GPU AI models, unrar, ...)
@@ -207,12 +208,13 @@ _RAW = [
     ("presentations", "pdf", "pptx", "needs_engine", "libreoffice", "PowerPoint needs the LibreOffice engine."),
     ("presentations", "pptx", "jpg", "needs_engine", "libreoffice", "Slide rendering needs the LibreOffice engine."),
     ("presentations", "pptx", "png", "needs_engine", "libreoffice", "Slide rendering needs the LibreOffice engine."),
-    ("presentations", "pptx", "html", "needs_engine", "libreoffice", "PowerPoint needs the LibreOffice engine."),
+    ("presentations", "pptx", "html", "supported", "python-pptx", "Basic text HTML — slide layout and design are not preserved."),
     ("presentations", "html", "pptx", "needs_engine", "libreoffice", "PowerPoint needs the LibreOffice engine."),
     ("presentations", "pptx", "mp4", "needs_engine", "libreoffice", "Slide-to-video needs the LibreOffice engine."),
     ("presentations", "pptx", "gif", "needs_engine", "libreoffice", "PowerPoint needs the LibreOffice engine."),
     ("presentations", "pptx", "odp", "needs_engine", "libreoffice", "PowerPoint needs the LibreOffice engine."),
     ("presentations", "odp", "pptx", "needs_engine", "libreoffice", "PowerPoint needs the LibreOffice engine."),
+    ("presentations", "pptx", "txt", "supported", "python-pptx", "Extracts the text of every slide (no slide rendering)."),
     # --- 9. Video format conversions (ffmpeg) ---------------------------
     ("video", "mp4", "mov", "supported", "ffmpeg", ""),
     ("video", "mov", "mp4", "supported", "ffmpeg", ""),
