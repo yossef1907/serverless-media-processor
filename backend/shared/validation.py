@@ -4,6 +4,9 @@ Rules (binding, see PROJECT_STATUS.md):
 - Images: jpg / jpeg / png / webp / gif, max 10 MB.
 - Videos: mp4 / mov / webm, max 50 MB and max 60 s duration
   (duration is checked after upload with ffprobe; size is checked here).
+- Conversion uploads: any source format the conversion registry
+  accepts, max 50 MB; the conversion itself is validated against the
+  registry (only ``supported`` conversions run in Lambda).
 - Filenames are sanitised: no path traversal, no control characters,
   length-capped, extension preserved.
 """
@@ -11,23 +14,73 @@ import os
 import re
 import unicodedata
 
-IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp", "gif"}
-VIDEO_EXTENSIONS = {"mp4", "mov", "webm"}
+IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp", "gif", "avif", "bmp",
+                    "tiff", "ico", "heic", "svg", "psd", "raw"}
+VIDEO_EXTENSIONS = {"mp4", "mov", "webm", "avi", "mkv", "wmv", "flv",
+                    "mpeg", "3gp", "m4v", "ts", "vob"}
+AUDIO_EXTENSIONS = {"mp3", "wav", "aac", "flac", "m4a", "ogg", "wma",
+                    "aiff", "opus", "amr"}
+DOCUMENT_EXTENSIONS = {"docx", "doc", "txt", "html", "rtf", "odt", "epub"}
+SPREADSHEET_EXTENSIONS = {"xlsx", "xls", "csv", "ods", "json", "xml"}
+ARCHIVE_EXTENSIONS = {"zip", "7z", "tar", "gz"}
+PDF_EXTENSIONS = {"pdf"}
 
 IMAGE_MIME_TYPES = {
     "image/jpeg",
     "image/png",
     "image/webp",
     "image/gif",
+    "image/avif",
+    "image/bmp",
+    "image/tiff",
+    "image/x-icon",
+    "image/heic",
+    "image/svg+xml",
 }
 VIDEO_MIME_TYPES = {
     "video/mp4",
     "video/quicktime",   # .mov
     "video/webm",
+    "video/x-msvideo",   # .avi
+    "video/x-matroska",  # .mkv
+    "video/x-ms-wmv",
+    "video/x-flv",
+    "video/mpeg",
+    "video/3gpp",
+    "video/x-m4v",
+    "video/mp2t",
+}
+AUDIO_MIME_TYPES = {
+    "audio/mpeg", "audio/wav", "audio/aac", "audio/flac", "audio/mp4",
+    "audio/ogg", "audio/x-ms-wma", "audio/aiff", "audio/opus",
+    "audio/amr",
+}
+DOCUMENT_MIME_TYPES = {
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/msword",
+    "text/plain",
+    "text/html",
+    "application/rtf",
+    "application/vnd.oasis.opendocument.text",
+    "application/epub+zip",
+    "text/csv",
+    "application/json",
+    "application/xml",
+    "text/xml",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-excel",
+    "application/vnd.oasis.opendocument.spreadsheet",
+    "application/zip",
+    "application/x-7z-compressed",
+    "application/x-tar",
+    "application/gzip",
+    "application/octet-stream",
 }
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024          # 10 MB
 MAX_VIDEO_BYTES = 50 * 1024 * 1024          # 50 MB
+MAX_FILE_BYTES = 50 * 1024 * 1024           # 50 MB (conversions)
 MAX_VIDEO_SECONDS = 60
 MAX_FILENAME_LENGTH = 200
 
@@ -46,20 +99,66 @@ def _extension(filename: str) -> str:
 
 
 def media_type(filename: str):
-    """Return 'image' or 'video' for a supported extension, else None."""
+    """Return the media kind for a supported extension, else None.
+
+    Kinds: image, video, audio, pdf, document, spreadsheet, archive.
+    """
     ext = _extension(filename)
     if ext in IMAGE_EXTENSIONS:
         return "image"
     if ext in VIDEO_EXTENSIONS:
         return "video"
+    if ext in AUDIO_EXTENSIONS:
+        return "audio"
+    if ext in PDF_EXTENSIONS:
+        return "pdf"
+    if ext in DOCUMENT_EXTENSIONS:
+        return "document"
+    if ext in SPREADSHEET_EXTENSIONS:
+        return "spreadsheet"
+    if ext in ARCHIVE_EXTENSIONS:
+        return "archive"
     return None
 
 
-def validate_upload(filename: str, content_type: str, size_bytes: int) -> dict:
+def validate_conversion_spec(conversion: dict | None) -> dict | None:
+    """Validate a conversion request against the registry.
+
+    Returns the normalised spec, or None when no conversion was asked
+    for. A conversion that exists but is not ``supported`` raises with
+    the honest reason (missing engine / planned multi-file job).
+    """
+    if not conversion:
+        return None
+    if not isinstance(conversion, dict):
+        raise ValidationError("conversion must be an object")
+    from shared.conversions import find_conversion
+    category = str(conversion.get("category", "")).lower()
+    target = str(conversion.get("target", "")).lower()
+    if not category or not target:
+        raise ValidationError("conversion needs category and target")
+    params = conversion.get("params") or {}
+    if not isinstance(params, dict):
+        raise ValidationError("conversion.params must be an object")
+    # The source is checked at upload time (it depends on the file);
+    # here we only require that the target exists in the category.
+    from shared.conversions import CONVERSIONS
+    known = [c for c in CONVERSIONS
+             if c["category"] == category and c["target"] == target]
+    if not known:
+        raise ValidationError(
+            f"Unknown conversion target {target!r} in category {category!r}")
+    return {"category": category, "target": target, "params": params}
+
+
+def validate_upload(filename: str, content_type: str, size_bytes: int,
+                    conversion: dict | None = None) -> dict:
     """Validate a proposed upload. Returns normalised metadata.
 
-    Raises ValidationError on any failure. Checks extension, MIME type
-    (must match the extension family) and size limit.
+    Raises ValidationError on any failure. Without a conversion the
+    original rules apply (images up to 10 MB, videos up to 50 MB).
+    With a conversion the file must be a valid source for it (checked
+    against the registry) and be at most 50 MB.
     """
     if not filename or not isinstance(filename, str):
         raise ValidationError("filename is required")
@@ -75,18 +174,58 @@ def validate_upload(filename: str, content_type: str, size_bytes: int) -> dict:
         )
 
     mime = (content_type or "").split(";")[0].strip().lower()
+    if conversion is not None:
+        from shared.conversions import find_conversion
+        source = _extension(filename)
+        entry = find_conversion(conversion["category"], source,
+                                conversion["target"])
+        generic_sources = {"image", "video", "audio", "pdf", "document",
+                           "file", "handwriting", "speech", "text"}
+        if entry is None and source not in generic_sources:
+            # Generic family sources ("image" → upscale, "video" → 720p,
+            # "file" → zip) are registered under the kind, not the
+            # extension — try the kind, then the "file" family.
+            entry = find_conversion(conversion["category"], kind,
+                                    conversion["target"])
+            if entry is None:
+                entry = find_conversion(conversion["category"], "file",
+                                        conversion["target"])
+        if entry is None:
+            raise ValidationError(
+                f".{source} cannot be converted to "
+                f"{conversion['target']} in {conversion['category']}")
+        if entry["status"] != "supported":
+            raise ValidationError(
+                f".{source} → {conversion['target']} is not available yet: "
+                f"{entry['note']}")
+        if size_bytes > MAX_FILE_BYTES:
+            raise ValidationError(
+                f"File exceeds the 50 MB limit ({size_bytes} bytes)")
+        return {
+            "filename": safe_filename(filename),
+            "original_filename": filename,
+            "extension": source,
+            "media_type": kind,
+            "content_type": mime or "application/octet-stream",
+            "size_bytes": size_bytes,
+        }
+
     if kind == "image":
         if mime and mime not in IMAGE_MIME_TYPES:
             raise ValidationError(f"MIME type {mime!r} is not a supported image type")
         if size_bytes > MAX_IMAGE_BYTES:
             raise ValidationError(
                 f"Image exceeds the 10 MB limit ({size_bytes} bytes)")
-    else:
+    elif kind == "video":
         if mime and mime not in VIDEO_MIME_TYPES:
             raise ValidationError(f"MIME type {mime!r} is not a supported video type")
         if size_bytes > MAX_VIDEO_BYTES:
             raise ValidationError(
                 f"Video exceeds the 50 MB limit ({size_bytes} bytes)")
+    else:
+        raise ValidationError(
+            f".{_extension(filename)} uploads need a conversion — "
+            "choose a target format in the Conversion Center")
 
     return {
         "filename": safe_filename(filename),
@@ -150,12 +289,16 @@ def validate_processing_options(options: dict | None) -> dict:
             raise ValidationError("watermark_text must be a string of <= 100 chars")
         watermark = watermark.strip()
 
-    return {
+    result = {
         "sizes": list(dict.fromkeys(sizes)),  # de-duplicated, order kept
         "format": fmt,
         "quality": quality,
         "watermark_text": watermark or None,
     }
+    conversion = validate_conversion_spec(options.get("conversion"))
+    if conversion is not None:
+        result["conversion"] = conversion
+    return result
 
 
 def validate_video_duration(duration_seconds: float) -> None:

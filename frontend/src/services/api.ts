@@ -121,4 +121,33 @@ export const api = {
   async getSystemStats(): Promise<SystemStats> {
     return request<SystemStats>('/stats/system');
   },
+
+  /** Conversion catalog: categories + every conversion with its status. */
+  async getConversions(): Promise<import('../types').ConversionCatalog> {
+    return request<import('../types').ConversionCatalog>('/conversions');
+  },
+
+  /** Ask for a presigned URL for a conversion job (Conversion Center). */
+  async requestConversionUpload(
+    filename: string, contentType: string, sizeBytes: number,
+    conversion: import('../types').ConversionSpec,
+  ): Promise<PresignedUpload> {
+    return request<PresignedUpload>('/uploads', {
+      method: 'POST',
+      body: JSON.stringify({
+        filename,
+        contentType,
+        sizeBytes,
+        processingOptions: { conversion },
+      }),
+    });
+  },
+
+  /** One ZIP of the processed outputs of the given completed jobs. */
+  async downloadZip(jobIds: string[]): Promise<{ url: string; filename: string; fileCount: number }> {
+    return request<{ url: string; filename: string; fileCount: number }>('/downloads/zip', {
+      method: 'POST',
+      body: JSON.stringify({ jobIds }),
+    });
+  },
 };

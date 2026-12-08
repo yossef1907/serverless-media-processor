@@ -6,6 +6,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import UploadCenter from './pages/UploadCenter';
+import ConversionCenter from './pages/ConversionCenter';
 import JobsPage from './pages/JobsPage';
 import MediaLibrary from './pages/MediaLibrary';
 import AnalyticsPage from './pages/AnalyticsPage';
@@ -21,6 +22,7 @@ export default function App() {
       <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/upload" element={<UploadCenter />} />
+        <Route path="/convert" element={<ConversionCenter />} />
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/library" element={<MediaLibrary />} />
         <Route path="/analytics" element={<AnalyticsPage />} />

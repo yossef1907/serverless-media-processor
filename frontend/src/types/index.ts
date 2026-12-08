@@ -18,7 +18,7 @@ export interface Job {
   jobId: string;
   userId: string;
   originalFilename: string;
-  mediaType: 'image' | 'video';
+  mediaType: 'image' | 'video' | 'audio' | 'pdf' | 'document' | 'spreadsheet' | 'archive';
   contentType: string;
   originalSizeBytes: number;
   processedSizeBytes?: number;
@@ -30,6 +30,14 @@ export interface Job {
   errorMessage?: string;
   outputs?: JobOutput[];
   settings?: ProcessingSettings;
+  /** Raw processing options from the API (includes conversion). */
+  processingOptions?: ProcessingSettings;
+}
+
+export interface ConversionSpec {
+  category: string;
+  target: string;
+  params?: Record<string, string | number>;
 }
 
 export interface ProcessingSettings {
@@ -41,6 +49,37 @@ export interface ProcessingSettings {
   /** Video output container: MP4 (H.264) or WebM (VP9). */
   videoFormat?: 'mp4' | 'webm';
   watermarkText?: string;
+  /** Conversion Center job: category + target format/operation. */
+  conversion?: ConversionSpec;
+}
+
+export interface ConversionEntry {
+  category: string;
+  source: string;
+  target: string;
+  status: 'supported' | 'needs_engine' | 'planned';
+  engine: string;
+  note: string;
+}
+
+export interface ConversionCategory {
+  id: string;
+  label: string;
+  description: string;
+}
+
+export interface ConversionCatalog {
+  categories: ConversionCategory[];
+  conversions: ConversionEntry[];
+  limits: {
+    max_file_mb: number;
+    max_video_seconds: number;
+    max_image_mb: number;
+    max_pdf_pages_converted: number;
+    max_frames_extracted: number;
+    lambda_timeout_seconds: number;
+    upscaling_note: string;
+  };
 }
 
 export interface PresignedUpload {

@@ -122,7 +122,25 @@ def _process_one(msg: dict) -> None:
         outputs = []
         total_processed = 0
 
-        if kind == "image":
+        if options.get("conversion"):
+            # Conversion Center job: any supported registry conversion.
+            from functions.processing.converter import run_conversion
+            for out in run_conversion(data, job.get("originalFilename") or msg["key"],
+                                      options["conversion"], tmpdir):
+                out_key = (f"processed/{job['userId']}/{job_id}/"
+                           f"{out['label']}.{out['extension']}")
+                put_object_bytes(config.PROCESSED_BUCKET, out_key,
+                                 out["data"], out["content_type"])
+                total_processed += len(out["data"])
+                entry = {"label": out["label"], "key": out_key,
+                         "sizeBytes": len(out["data"]),
+                         "contentType": out["content_type"]}
+                if "width" in out:
+                    entry["width"] = out["width"]
+                if "height" in out:
+                    entry["height"] = out["height"]
+                outputs.append(entry)
+        elif kind == "image":
             for out in process_image(data, options):
                 out_key = (f"processed/{job['userId']}/{job_id}/"
                            f"{out['label']}.{out['extension']}")

@@ -77,7 +77,13 @@ def test_media_type_detection():
     assert media_type("a.png") == "image"
     assert media_type("a.WEBP") == "image"
     assert media_type("a.mov") == "video"
-    assert media_type("a.txt") is None
+    # Conversion Center kinds (new with the conversion engine).
+    assert media_type("a.txt") == "document"
+    assert media_type("a.pdf") == "pdf"
+    assert media_type("a.mp3") == "audio"
+    assert media_type("a.xlsx") == "spreadsheet"
+    assert media_type("a.zip") == "archive"
+    assert media_type("a.unknown") is None
 
 
 def test_processing_options_defaults():

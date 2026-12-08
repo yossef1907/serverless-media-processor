@@ -5,13 +5,15 @@ get them resized, compressed, converted, thumbnailed and watermarked automatical
 using serverless AWS infrastructure. No server to manage; the system scales to zero
 when idle.
 
-> **Deployment status (7 December 2026): NOT YET DEPLOYED — no public URL.**
-> No AWS account credentials were available in this environment (no AWS CLI, SAM CLI
-> or Docker; no `~/.aws`; no credentials), so the stack could not be deployed, no
-> live load test could be run, and no CloudWatch screenshot exists. Everything in
-> this repository is complete and locally validated (see [Testing](#testing)), and
-> [docs/deployment/DEPLOYMENT_GUIDE.md](docs/deployment/DEPLOYMENT_GUIDE.md) gives the
-> exact steps to deploy. Nothing in this README claims a live deployment.
+> **Deployment status (8 December 2026): LIVE in eu-north-1.**
+> Stack `smp-media-processor` is `CREATE_COMPLETE`, frontend at
+> https://drj4egdbpz7ev.cloudfront.net, API at
+> https://h096fzatrj.execute-api.eu-north-1.amazonaws.com/dev.
+> Deployed manually from AWS CloudShell — the GitHub Actions OIDC deploy
+> path was abandoned after repeated `sts:AssumeRoleWithWebIdentity`
+> failures (see `docs/deployment/AWS_NEW_ACCOUNT_VERIFICATION.md`).
+> Video processing needs the FFmpeg Lambda layer (deployment guide §6);
+> without it video jobs fail with a clear message instead of hanging.
 
 ## Features
 
@@ -30,6 +32,20 @@ when idle.
   RETRYING → PENDING; original/processed sizes, timings, outputs, error messages.
 - **Results** — preview, download via short-lived presigned URLs, compression savings,
   processing history, analytics and a monitoring page (real API data only).
+- **Conversion Center** (`/convert`) — a full file-conversion platform on the same
+  pipeline: 316 conversions across documents, images, video, audio, PDF tools,
+  spreadsheets, archives and AI, driven by one registry
+  (`backend/shared/conversions.py`, served by `GET /conversions`). **203 run today**
+  in Lambda — image formats incl. AVIF, video/audio formats and resolution via
+  FFmpeg, PDF tools via PyMuPDF (split, rotate, protect, watermark, extract
+  text/images/tables, PDF→images), document text conversions (DOCX↔TXT, TXT→PDF,
+  CSV↔XLSX↔JSON/XML), archives (ZIP/7Z/TAR/GZ), plus batch upload, conversion
+  history with before/after sizes, and **Download selected as ZIP**
+  (`POST /downloads/zip`). 106 conversions need an additional engine
+  (LibreOffice, Tesseract OCR, rembg, Polly/Transcribe, GPU AI) and 7 need
+  multi-file jobs — the UI labels each honestly instead of offering what cannot
+  run. Full matrix: [docs/CONVERSIONS.md](docs/CONVERSIONS.md). Upscaling carries
+  an honest note: it cannot restore detail that was never in the file.
 
 ## Architecture
 
@@ -41,7 +57,7 @@ Browser (React) → CloudFront (HTTPS) → S3 Frontend
 CloudWatch dashboard + 2 alarms → SNS; IAM least-privilege per function
 ```
 
-Defined in `infrastructure/template.yaml` (720 lines, AWS SAM; `cfn-lint` exits 0 with
+Defined in `infrastructure/template.yaml` (733 lines, AWS SAM; `cfn-lint` exits 0 with
 no findings). Region: **eu-north-1** (Stockholm — project account Region). Diagram:
 `docs/architecture/architecture.png` (Mermaid source: `docs/architecture/architecture.mmd`).
 Full details: `docs/report/Final_Report.pdf` (11 pages).

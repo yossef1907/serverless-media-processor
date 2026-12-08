@@ -15,6 +15,7 @@ from shared import config, jobs
 from shared.s3util import presigned_get_url, presigned_put_url
 from shared.validation import (
     ValidationError,
+    validate_conversion_spec,
     validate_processing_options,
     validate_upload,
 )
@@ -49,7 +50,9 @@ def create_upload(body: dict, user_id: str, table=None) -> tuple[int, dict]:
     try:
         meta = validate_upload(body.get("filename"),
                                body.get("contentType", ""),
-                               body.get("sizeBytes"))
+                               body.get("sizeBytes"),
+                               conversion=validate_conversion_spec(
+                                   (body.get("processingOptions") or {}).get("conversion")))
         options = validate_processing_options(body.get("processingOptions"))
     except ValidationError as exc:
         raise ApiError(400, str(exc)) from exc
@@ -226,6 +229,65 @@ def get_system_stats(user_id: str, table=None, cloudwatch=None,
     return 200, stats
 
 
+def get_conversions(user_id: str, table=None) -> tuple[int, dict]:
+    """GET /conversions — the registry catalog the Conversion Center
+    renders its pickers from, so the UI only offers conversions the
+    backend can actually run."""
+    _require_user(user_id)
+    from shared.conversions import catalog
+    return 200, catalog()
+
+
+def create_download_zip(body: dict, user_id: str, table=None) -> tuple[int, dict]:
+    """POST /downloads/zip — one ZIP of the processed outputs of up to
+    20 completed jobs, returned as a short-lived presigned URL.
+
+    "Download All as ZIP" from the Conversion Center / Media Library.
+    """
+    _require_user(user_id)
+    if not isinstance(body, dict):
+        raise ApiError(400, "Request body must be a JSON object")
+    job_ids = body.get("jobIds") or []
+    if not isinstance(job_ids, list) or not job_ids or len(job_ids) > 20:
+        raise ApiError(400, "jobIds must be a list of 1-20 job ids")
+    import io as _io
+    import zipfile as _zipfile
+    import boto3 as _boto3
+
+    s3 = _boto3.client("s3", region_name=config.AWS_REGION)
+    buf = _io.BytesIO()
+    count = 0
+    with _zipfile.ZipFile(buf, "w", _zipfile.ZIP_DEFLATED) as zf:
+        for job_id in job_ids:
+            item = _get_job_or_404(job_id, user_id, table=table)
+            if item.get("status") != "COMPLETED":
+                continue
+            for out in item.get("outputs") or []:
+                key = out.get("key")
+                if not key:
+                    continue
+                try:
+                    obj = s3.get_object(Bucket=config.PROCESSED_BUCKET,
+                                        Key=key)
+                    payload = obj["Body"].read()
+                except Exception:
+                    continue
+                name = key.rsplit("/", 1)[-1]
+                zf.writestr(f"{item.get('originalFilename', job_id)}-{name}",
+                            payload)
+                count += 1
+    if count == 0:
+        raise ApiError(400, "No processed files to zip — jobs must be COMPLETED")
+    zip_key = f"processed/{user_id}/downloads/{uuid.uuid4()}.zip"
+    s3.put_object(Bucket=config.PROCESSED_BUCKET, Key=zip_key,
+                  Body=buf.getvalue(), ContentType="application/zip")
+    return 200, {
+        "url": presigned_get_url(config.PROCESSED_BUCKET, zip_key),
+        "filename": "converted-files.zip",
+        "fileCount": count,
+    }
+
+
 def retry_job(job_id: str, user_id: str, table=None) -> tuple[int, dict]:
     """POST /jobs/{id}/retry — FAILED -> RETRYING -> PENDING + re-queue."""
     _require_user(user_id)
@@ -300,6 +362,10 @@ def route(method: str, path: str, query: dict | None, body: dict | None,
             return get_stats(user_id, table=table)
         if method == "GET" and parts == ["stats", "system"]:
             return get_system_stats(user_id, table=table)
+        if method == "GET" and parts == ["conversions"]:
+            return get_conversions(user_id, table=table)
+        if method == "POST" and parts == ["downloads", "zip"]:
+            return create_download_zip(body or {}, user_id, table=table)
         if method == "GET" and len(parts) == 2 and parts[0] == "jobs":
             return get_job_endpoint(parts[1], user_id, table=table)
         if method == "GET" and len(parts) == 3 and parts[0] == "jobs" \

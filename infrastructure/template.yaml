@@ -443,6 +443,20 @@ Resources:
             Path: /stats/system
             Method: GET
             Auth: {Authorizer: CognitoAuthorizer}
+        GetConversions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MediaApi
+            Path: /conversions
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+        CreateDownloadZip:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MediaApi
+            Path: /downloads/zip
+            Method: POST
+            Auth: {Authorizer: CognitoAuthorizer}
         RetryJob:
           Type: Api
           Properties:

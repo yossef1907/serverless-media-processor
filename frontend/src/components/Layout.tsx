@@ -1,10 +1,11 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { Activity, BarChart3, Cloud, FolderOpen, LayoutDashboard, ListChecks, Settings, Upload } from 'lucide-react';
+import { Activity, ArrowLeftRight, BarChart3, Cloud, FolderOpen, LayoutDashboard, ListChecks, Settings, Upload } from 'lucide-react';
 import Navbar from './Navbar';
 
 const LINKS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/upload', label: 'Upload', icon: Upload },
+  { to: '/convert', label: 'Convert', icon: ArrowLeftRight },
   { to: '/jobs', label: 'Jobs', icon: ListChecks },
   { to: '/library', label: 'Media Library', icon: FolderOpen },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
