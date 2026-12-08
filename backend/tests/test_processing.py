@@ -137,3 +137,17 @@ def test_process_video_end_to_end(video_path):
     assert result["metadata"]["compressedSizeBytes"] > 0
     with Image.open(io.BytesIO(result["thumbnail"])) as img:
         assert img.format == "JPEG"
+
+
+def test_process_video_webm_format(video_path):
+    result = process_video(video_path, {"format": "webm"})
+    assert result["format"] == "webm"
+    assert result["compressed_path"].endswith(".compressed.webm")
+    assert os.path.getsize(result["compressed_path"]) > 0
+    assert result["metadata"]["compressedSizeBytes"] > 0
+
+
+def test_process_video_unknown_format_defaults_to_mp4(video_path):
+    result = process_video(video_path, {"format": "jpeg"})
+    assert result["format"] == "mp4"
+    assert result["compressed_path"].endswith(".compressed.mp4")

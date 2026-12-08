@@ -38,6 +38,8 @@ export interface ProcessingSettings {
   height?: number;
   quality?: number;
   format?: 'jpeg' | 'png' | 'webp' | 'original';
+  /** Video output container: MP4 (H.264) or WebM (VP9). */
+  videoFormat?: 'mp4' | 'webm';
   watermarkText?: string;
 }
 

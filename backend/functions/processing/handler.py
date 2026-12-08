@@ -128,14 +128,15 @@ def _process_one(msg: dict) -> None:
                             "contentType": "image/jpeg"})
             with open(result["compressed_path"], "rb") as fh:
                 compressed = fh.read()
+            ext = result.get("format", "mp4")
             comp_key = (f"processed/{job['userId']}/{job_id}/"
-                        "compressed.mp4")
+                        f"compressed.{ext}")
             put_object_bytes(config.PROCESSED_BUCKET, comp_key, compressed,
-                             "video/mp4")
+                             f"video/{ext}")
             total_processed += len(compressed)
             outputs.append({"label": "compressed", "key": comp_key,
                             "sizeBytes": len(compressed),
-                            "contentType": "video/mp4"})
+                            "contentType": f"video/{ext}"})
             meta = result["metadata"]
             outputs.append({"label": "metadata", "key": "",
                             "sizeBytes": 0, "contentType": "application/json",

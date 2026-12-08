@@ -34,11 +34,15 @@ export const api = {
   async requestUpload(filename: string, contentType: string, sizeBytes: number, settings: ProcessingSettings): Promise<PresignedUpload> {
     // The backend reads `processingOptions` (sizes/format/quality/
     // watermark_text); the form's `settings` shape must be mapped to it.
+    // Videos use the video format (MP4/WebM); images use the image format.
+    const isVideo = contentType.startsWith('video/') || /\.(mp4|mov|webm)$/i.test(filename);
     const sizes =
       settings.preset === 'thumbnail' ? ['thumbnail']
       : settings.preset === 'medium' ? ['thumbnail', 'medium']
       : ['thumbnail', 'medium', 'large'];
-    const format = settings.format === 'original' ? undefined : settings.format;
+    const format = isVideo
+      ? (settings.videoFormat ?? 'mp4')
+      : settings.format === 'original' ? undefined : settings.format;
     return request<PresignedUpload>('/uploads', {
       method: 'POST',
       body: JSON.stringify({

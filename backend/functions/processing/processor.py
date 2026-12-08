@@ -152,12 +152,21 @@ def extract_video_thumbnail(path: str) -> bytes:
         return fh.read()
 
 
-def compress_video(path: str, out_path: str) -> dict:
-    """H.264 re-encode, max 720p, CRF 28, fast preset, audio AAC 128k."""
-    result = _run(["ffmpeg", "-y", "-v", "error", "-i", path,
-                   "-vf", "scale=-2:720", "-c:v", "libx264", "-crf", "28",
-                   "-preset", "fast", "-c:a", "aac", "-b:a", "128k",
-                   "-movflags", "+faststart", out_path])
+def compress_video(path: str, out_path: str, fmt: str = "mp4") -> dict:
+    """Re-encode, max 720p. MP4: H.264, CRF 28, AAC 128k. WebM: VP9,
+    CRF 32, Opus 128k (cpu-used 4 keeps short clips inside the
+    Lambda timeout)."""
+    if fmt == "webm":
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", path,
+               "-vf", "scale=-2:720", "-c:v", "libvpx-vp9", "-crf", "32",
+               "-b:v", "0", "-cpu-used", "4", "-deadline", "good",
+               "-row-mt", "1", "-c:a", "libopus", "-b:a", "128k", out_path]
+    else:
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", path,
+               "-vf", "scale=-2:720", "-c:v", "libx264", "-crf", "28",
+               "-preset", "fast", "-c:a", "aac", "-b:a", "128k",
+               "-movflags", "+faststart", out_path]
+    result = _run(cmd)
     if result.returncode != 0:
         raise ValidationError(
             f"Video compression failed: {result.stderr.strip()[:300]}")
@@ -167,14 +176,19 @@ def compress_video(path: str, out_path: str) -> dict:
 def process_video(path: str, options: dict | None = None) -> dict:
     """Full video pipeline: probe -> duration check -> thumbnail + compress.
 
-    Returns {metadata, thumbnail: bytes, compressed_path: str}.
+    ``options`` may carry ``format``: ``mp4`` (H.264, default) or
+    ``webm`` (VP9). Returns {metadata, thumbnail: bytes,
+    compressed_path: str, format: str}.
     Raises ValidationError for unsupported/too-long files.
     """
+    fmt = str((options or {}).get("format", "mp4")).lower()
+    if fmt not in ("mp4", "webm"):
+        fmt = "mp4"
     meta = probe_video(path)
     validate_video_duration(meta["durationSeconds"])
     thumb = extract_video_thumbnail(path)
-    compressed_path = path + ".compressed.mp4"
-    compressed = compress_video(path, compressed_path)
+    compressed_path = path + f".compressed.{fmt}"
+    compressed = compress_video(path, compressed_path, fmt)
     meta["compressedSizeBytes"] = compressed["sizeBytes"]
     return {"metadata": meta, "thumbnail": thumb,
-            "compressed_path": compressed_path}
+            "compressed_path": compressed_path, "format": fmt}

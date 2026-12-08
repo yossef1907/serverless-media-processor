@@ -31,7 +31,8 @@ MAX_VIDEO_BYTES = 50 * 1024 * 1024          # 50 MB
 MAX_VIDEO_SECONDS = 60
 MAX_FILENAME_LENGTH = 200
 
-ALLOWED_FORMATS = {"jpeg", "png", "webp"}   # conversion targets
+ALLOWED_FORMATS = {"jpeg", "png", "webp"}   # image conversion targets
+VIDEO_FORMATS = {"mp4", "webm"}             # video conversion targets
 ALLOWED_SIZES = {"thumbnail", "medium", "large", "original"}
 SIZE_MAX_DIM = {"thumbnail": 300, "medium": 800, "large": 1600}
 
@@ -136,7 +137,7 @@ def validate_processing_options(options: dict | None) -> dict:
     fmt = str(options.get("format", "jpeg")).lower()
     if fmt == "jpg":
         fmt = "jpeg"
-    if fmt not in ALLOWED_FORMATS:
+    if fmt not in ALLOWED_FORMATS | VIDEO_FORMATS:
         raise ValidationError(f"Unsupported output format: {fmt!r}")
 
     quality = options.get("quality", 80)
