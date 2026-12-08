@@ -71,6 +71,17 @@ export default function ConversionCenter() {
   }, [catalog, category, firstExt, firstKind]);
 
   const supportedTargets = targets.filter((t) => t.status === 'supported');
+  // A category with zero supported conversions anywhere in the
+  // catalog (AI-Powered: GPU models/rembg/Tesseract; Presentations:
+  // LibreOffice) can never offer a target — say so plainly instead
+  // of leaving an empty dropdown that looks broken.
+  const categoryBlocked = useMemo(() => {
+    if (!catalog) return null;
+    const inCategory = catalog.conversions.filter((c) => c.category === category);
+    if (inCategory.length === 0) return null;
+    if (inCategory.some((c) => c.status === 'supported')) return null;
+    return [...new Set(inCategory.map((c) => c.note))];
+  }, [catalog, category]);
   const chosen = targets.find((t) => t.target === target);
   const showUpscaleNote = !!chosen && (RESOLUTIONS.has(chosen.target) || chosen.target === 'upscale' || chosen.target === 'ai-upscale');
 
@@ -162,9 +173,12 @@ export default function ConversionCenter() {
             value={target} disabled={!firstExt || supportedTargets.length === 0}
             onChange={(e) => setTarget(e.target.value)}
           >
-            <option value="">{supportedTargets.length === 0 ? 'No conversions for this file in this category' : 'Choose a target…'}</option>
+            <option value="">{!firstExt ? 'Choose a file first to see targets' : supportedTargets.length === 0 ? 'No conversions for this file in this category' : 'Choose a target…'}</option>
             {supportedTargets.map((t) => <option key={t.target} value={t.target}>{t.target.toUpperCase()}</option>)}
           </select>
+          {categoryBlocked && (
+            <p className="mt-2 text-xs text-slate-500">Nothing in this category can run in Lambda yet — {categoryBlocked.slice(0, 2).join(' ')} The catalog lists these honestly instead of offering a conversion that would fail. Try Images, PDF, Video, Audio, Archives or Documents.</p>
+          )}
           {targets.filter((t) => t.status !== 'supported').length > 0 && (
             <p className="mt-2 text-xs text-slate-500">
               Not available yet in this category: {targets.filter((t) => t.status !== 'supported').map((t) => `${t.target.toUpperCase()} (${t.note})`).join(' · ')}
