@@ -162,3 +162,31 @@ def test_download_returns_presigned_urls(jobs_table):
     assert status == 200
     assert payload["files"][0]["label"] == "original"
     assert payload["files"][0]["url"] == "https://s3.test/download"
+
+
+def test_download_skips_inline_metadata_output(jobs_table):
+    """Completed video jobs carry a metadata output with no S3 key
+    (inline JSON). Download must skip it instead of presigning an
+    empty key — boto3 rejects Key='' and the whole endpoint 500s
+    with 'Internal server error'."""
+    p = _create(table=jobs_table)
+    item = jobs.get_job(p["jobId"], table=jobs_table)
+    item["status"] = "COMPLETED"
+    item["outputs"] = [
+        {"label": "thumbnail", "key": "processed/user-1/x/thumbnail.jpg",
+         "sizeBytes": 1000},
+        {"label": "compressed", "key": "processed/user-1/x/compressed.mp4",
+         "sizeBytes": 2000},
+        {"label": "metadata", "key": "", "sizeBytes": 0},
+    ]
+    jobs_table.put_item(Item=item)
+    with mock.patch.object(api, "presigned_get_url",
+                           return_value="https://s3.test/download") as presign:
+        status, payload = api.download_job(p["jobId"], "user-1",
+                                           table=jobs_table)
+    assert status == 200
+    assert {f["label"] for f in payload["files"]} == {
+        "original", "thumbnail", "compressed"}
+    assert all(f["url"] == "https://s3.test/download"
+               for f in payload["files"])
+    assert all(call.args[1] != "" for call in presign.call_args_list)

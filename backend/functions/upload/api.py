@@ -133,6 +133,11 @@ def download_job(job_id: str, user_id: str, table=None) -> tuple[int, dict]:
                                      item["originalKey"]),
         })
     for out in item.get("outputs") or []:
+        if not out.get("key"):
+            # Inline outputs (e.g. a video job's metadata entry) have
+            # no S3 object — presigning an empty key makes boto3 raise
+            # and turns the whole download into a 500.
+            continue
         files.append({
             "label": out.get("label", "processed"),
             "filename": out.get("key", "").rsplit("/", 1)[-1],
