@@ -3,7 +3,7 @@ import { CloudUpload, FileImage, FileVideo, X } from 'lucide-react';
 import { validateFile } from '../utils/validation';
 import { formatBytes } from '../utils/format';
 
-export interface QueuedFile { file: File; progress: number; status: 'queued' | 'uploading' | 'done' | 'error'; error?: string }
+export interface QueuedFile { file: File; progress: number; status: 'queued' | 'uploading' | 'done' | 'error'; error?: string; jobId?: string }
 
 export default function UploadDropzone({ files, onFilesAdded, onRemove }: {
   files: QueuedFile[];

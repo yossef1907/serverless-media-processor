@@ -44,7 +44,7 @@ deliveries never duplicate work (COMPLETED jobs are skipped outright).
   aspect kept, JPEG/PNG/WebP conversion, quality 1–100, text watermark.
   Limits: jpg/jpeg/png/webp/gif, max 10 MB.
 - Video (ffmpeg only, via a Lambda layer in AWS): metadata probe via `ffmpeg -i`,
-  thumbnail at 1 s, H.264 CRF 28 max 720p. Limits: mp4/mov/webm,
+  thumbnail at 1 s, H.264 CRF 28, output resolution 144p–4K (default 720p). Limits: mp4/mov/webm,
   max 50 MB / 60 s — longer files fail with a clear message.
 - Outputs: `processed/<userId>/<jobId>/<label>.<ext>` in the processed
   bucket; `/tmp` is cleaned after every invocation.

@@ -95,6 +95,15 @@ def test_processing_options_defaults():
     assert opts["format"] == "jpeg"
     assert opts["quality"] == 80
     assert opts["watermark_text"] is None
+    assert opts["videoResolution"] == 720
+
+
+def test_processing_options_video_resolution():
+    opts = validate_processing_options({"videoResolution": 1080})
+    assert opts["videoResolution"] == 1080
+    for bad in (999, 0, "1080", 720.5):
+        with pytest.raises(ValidationError):
+            validate_processing_options({"videoResolution": bad})
 
 
 def test_processing_options_valid_custom():

@@ -54,6 +54,7 @@ export const api = {
           ...(format ? { format } : {}),
           quality: settings.quality ?? 80,
           ...(settings.watermarkText ? { watermark_text: settings.watermarkText } : {}),
+          ...(isVideo && settings.videoResolution ? { videoResolution: settings.videoResolution } : {}),
         },
       }),
     });

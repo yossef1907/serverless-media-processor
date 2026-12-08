@@ -49,6 +49,8 @@ export interface ProcessingSettings {
   format?: 'jpeg' | 'png' | 'webp' | 'original';
   /** Video output container: MP4 (H.264) or WebM (VP9). */
   videoFormat?: 'mp4' | 'webm';
+  /** Video output height: 144/240/360/480/512/720/1080/2160 (default 720). */
+  videoResolution?: number;
   watermarkText?: string;
   /** Conversion Center job: category + target format/operation. */
   conversion?: ConversionSpec;

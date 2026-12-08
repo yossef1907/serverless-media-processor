@@ -23,7 +23,7 @@ when idle.
   presigned S3 PUT URLs (large files never pass through the API).
 - **Image processing (Pillow)** — resize (thumbnail 300 / medium 800 / large 1600 px,
   aspect preserved), compression (quality 1–100), JPEG/PNG/WebP conversion, text watermark.
-- **Video processing (FFmpeg)** — compression (H.264, CRF 28, max 720p), thumbnail at 1 s,
+- **Video processing (FFmpeg)** — compression (H.264, CRF 28, output resolution 144p–4K, default 720p), thumbnail at 1 s,
   metadata extraction. Limits: 50 MB / 60 s. Requires an FFmpeg Lambda layer (see the
   deployment guide, step 6); image-only processing works without it.
 - **Batch processing** — SQS queue + dead-letter queue, controlled concurrency

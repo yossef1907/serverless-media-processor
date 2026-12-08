@@ -38,6 +38,6 @@ def test_processing_options_contract():
     opts = validate_processing_options(
         {"sizes": ["thumbnail"], "format": "webp", "quality": 70})
     assert opts == {"sizes": ["thumbnail"], "format": "webp", "quality": 70,
-                    "watermark_text": None}
+                    "watermark_text": None, "videoResolution": 720}
     with pytest.raises(ValidationError):
         validate_processing_options({"format": "bmp"})

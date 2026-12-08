@@ -90,6 +90,7 @@ MAX_FILENAME_LENGTH = 200
 
 ALLOWED_FORMATS = {"jpeg", "png", "webp"}   # image conversion targets
 VIDEO_FORMATS = {"mp4", "webm"}             # video conversion targets
+VIDEO_RESOLUTIONS = {144, 240, 360, 480, 512, 720, 1080, 2160}
 ALLOWED_SIZES = {"thumbnail", "medium", "large", "original"}
 SIZE_MAX_DIM = {"thumbnail": 300, "medium": 800, "large": 1600}
 
@@ -268,6 +269,18 @@ def safe_filename(filename: str) -> str:
     return name
 
 
+def _video_resolution(value) -> int:
+    """Output height for videos (default 720). 2160 (4K) upscales
+    smaller sources and encodes much slower — only for short clips."""
+    if value is None:
+        return 720
+    if not isinstance(value, int) or value not in VIDEO_RESOLUTIONS:
+        raise ValidationError(
+            f"videoResolution must be one of "
+            f"{sorted(VIDEO_RESOLUTIONS)} (got {value!r})")
+    return value
+
+
 def validate_processing_options(options: dict | None) -> dict:
     """Validate/normalise user processing options. Returns safe defaults."""
     options = options or {}
@@ -301,6 +314,7 @@ def validate_processing_options(options: dict | None) -> dict:
         "format": fmt,
         "quality": quality,
         "watermark_text": watermark or None,
+        "videoResolution": _video_resolution(options.get("videoResolution")),
     }
     conversion = validate_conversion_spec(options.get("conversion"))
     if conversion is not None:

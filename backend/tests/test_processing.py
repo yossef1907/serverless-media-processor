@@ -151,3 +151,14 @@ def test_process_video_unknown_format_defaults_to_mp4(video_path):
     result = process_video(video_path, {"format": "jpeg"})
     assert result["format"] == "mp4"
     assert result["compressed_path"].endswith(".compressed.mp4")
+
+
+def test_process_video_resolution_option(video_path):
+    result = process_video(video_path, {"videoResolution": 360})
+    assert result["metadata"]["outputHeight"] == 360
+    assert result["metadata"]["height"] == 360
+    assert result["metadata"]["width"] == 640
+    # An unknown resolution falls back to the 720p default.
+    result = process_video(video_path, {"videoResolution": 999})
+    assert result["metadata"]["outputHeight"] == 720
+    assert result["metadata"]["height"] == 720
