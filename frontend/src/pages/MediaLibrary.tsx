@@ -58,9 +58,23 @@ export default function MediaLibrary() {
             const processed = files.filter((f) => f.label !== 'original');
             const preview = files.find((f) => f.label === 'thumbnail')?.url ?? processed[0]?.url;
             const mainFile = files.find((f) => f.label === 'large') ?? processed[0] ?? files[0];
+            // Video jobs play in the library: the compressed output as
+            // the <video> source, the 1 s thumbnail as its poster.
+            // Images keep the <img> preview as before.
+            const isVideo = job.mediaType === 'video';
+            const videoFile = files.find((f) => f.label === 'compressed');
+            const poster = files.find((f) => f.label === 'thumbnail')?.url;
             return (
               <div key={job.jobId} className="card">
-                {preview ? (
+                {isVideo && videoFile ? (
+                  <video
+                    src={videoFile.url}
+                    poster={poster}
+                    controls
+                    preload="metadata"
+                    className="h-40 w-full rounded-xl bg-black object-cover"
+                  />
+                ) : preview ? (
                   <img src={preview} alt={job.originalFilename} className="h-40 w-full rounded-xl object-cover" loading="lazy" />
                 ) : (
                   <div className="flex h-40 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800">
