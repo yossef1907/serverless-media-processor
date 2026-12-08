@@ -84,13 +84,35 @@ def _process_one(msg: dict) -> None:
         })
     if job["status"] == "COMPLETED":
         return  # duplicate delivery: already done, skip (idempotent)
-    if job["status"] in ("PROCESSING",):
-        return  # a concurrent invocation is already handling it
+    if job["status"] == "PROCESSING":
+        # A concurrent invocation may be handling it — but a job that
+        # has sat in PROCESSING for >10 min (Lambda timeout is 5 min)
+        # is stale: its worker died or its message was consumed, and
+        # without this the job would sit at PROCESSING forever (seen
+        # live with two video jobs). Reprocess stale jobs; skip fresh ones.
+        from datetime import datetime, timezone
+        started = job.get("processingStartedAt")
+        stale = started is None  # no start timestamp: treat as stale
+        if started:
+            try:
+                started_dt = datetime.fromisoformat(
+                    str(started).replace("Z", "+00:00"))
+                stale = ((datetime.now(timezone.utc) - started_dt)
+                         .total_seconds() >= 600)
+            except ValueError:
+                stale = False  # unparseable timestamp: assume in flight
+        if not stale:
+            return
     if job["status"] == "FAILED":
         return  # a previous attempt already failed permanently; use retry
 
     options = job.get("processingOptions") or {}
-    jobs.transition_status(job_id, "PENDING")
+    # A stale PROCESSING job resumes here (PROCESSING -> PROCESSING
+    # is an idempotent no-op); a fresh job goes UPLOADED -> PENDING
+    # -> PROCESSING. Transitioning PROCESSING -> PENDING is not
+    # allowed, so skip PENDING when resuming.
+    if job["status"] != "PROCESSING":
+        jobs.transition_status(job_id, "PENDING")
     jobs.transition_status(job_id, "PROCESSING")
 
     tmpdir = tempfile.mkdtemp(prefix=TMP_PREFIX)
@@ -150,6 +172,15 @@ def _process_one(msg: dict) -> None:
     except ValidationError as exc:
         # Permanent failure: record it and consume the message.
         jobs.mark_failed(job_id, str(exc))
+    except FileNotFoundError as exc:
+        # ffmpeg/ffprobe binary missing: the FFmpeg Lambda layer is
+        # not attached. Retrying cannot fix that, and without this
+        # the job would sit at PROCESSING forever (the SQS redelivery
+        # sees PROCESSING and returns early). Fail loudly instead.
+        jobs.mark_failed(
+            job_id,
+            f"Video processing needs ffmpeg/ffprobe ({exc}) — attach "
+            "the FFmpeg Lambda layer (deployment guide §6).")
     except jobs.InvalidTransitionError:
         raise  # state raced with another invocation: redeliver safely
     finally:

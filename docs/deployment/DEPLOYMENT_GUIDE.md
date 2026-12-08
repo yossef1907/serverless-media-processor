@@ -104,15 +104,35 @@ Wait for CloudFront propagation (a few minutes), then open the
 ## 6. Video processing: ffmpeg Lambda layer (optional but required for video)
 
 The processing Lambda needs `ffmpeg`/`ffprobe` binaries. Image-only
-processing works without this step. Add a public ffmpeg layer, e.g.
-the `ffmpeg` layer from the AWS Serverless Application Repository, or
-build one:
+processing works without this step. Without the layer, a video job
+does not hang any more — the processor marks it FAILED with
+"Video processing needs ffmpeg/ffprobe … attach the FFmpeg Lambda
+layer", and a job that was already stuck at PROCESSING is reprocessed
+if it is redelivered more than 10 minutes after it started.
+
+Build and publish the layer from CloudShell (static ffmpeg build,
+x86_64, includes H.264, VP9 and Opus, so both MP4 and WebM work),
+then wire its ARN into the stack:
 
 ```bash
-# Build a layer zip (Amazon Linux 2023, x86_64) containing bin/ffmpeg + bin/ffprobe,
-# publish it, then attach its ARN as a Layer to ProcessingFunction in
-# infrastructure/template.yaml (Layers property) and redeploy.
+cd /tmp && mkdir -p ffmpeg-layer/bin
+curl -sL https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o ffmpeg.tar.xz
+tar -xf ffmpeg.tar.xz
+cp ffmpeg-*-amd64-static/ffmpeg ffmpeg-*-amd64-static/ffprobe ffmpeg-layer/bin/
+cd ffmpeg-layer && zip -r ../ffmpeg-layer.zip bin && cd ..
+LAYER_ARN=$(aws lambda publish-layer-version --layer-name ffmpeg \
+  --zip-file fileb:///tmp/ffmpeg-layer.zip --compatible-runtimes python3.12 \
+  --region eu-north-1 --query 'LayerVersionArn' --output text)
+echo "Layer: $LAYER_ARN"
 ```
+
+Then set it as the `FfmpegLayerArn` parameter (in
+`infrastructure/parameters/dev.json`, or pass it to `sam deploy`
+with `--parameter-overrides FfmpegLayerArn=<arn>`) and redeploy —
+the template attaches it to the processor Lambda. A later
+`sam deploy` keeps the layer because the ARN now lives in the
+stack parameters; do not attach it only in the console, or the
+next deploy will drop it.
 
 If you skip this step, video jobs will fail with a clear error message
 and image jobs are unaffected — document that limitation in the demo.

@@ -46,4 +46,7 @@ THUMBNAIL_SIZE = _get_int("THUMBNAIL_SIZE", 300)
 MEDIUM_SIZE = _get_int("MEDIUM_SIZE", 800)
 LARGE_SIZE = _get_int("LARGE_SIZE", 1600)
 
+# --- Monitoring ------------------------------------------------------------
+PROCESSOR_FUNCTION_NAME = _get("PROCESSOR_FUNCTION_NAME")
+
 ENVIRONMENT = _get("ENVIRONMENT", "dev")

@@ -106,3 +106,74 @@ def test_s3_event_notification_shape(jobs_table, s3_buckets):
     result = handler.lambda_handler(s3_event, None)
     assert result == {"batchItemFailures": []}
     assert jobs.get_job("job-1", table=jobs_table)["status"] == "COMPLETED"
+
+
+def test_stale_processing_job_is_reprocessed(jobs_table, s3_buckets):
+    """A job stuck at PROCESSING for >10 min (dead worker / consumed
+    message) is reprocessed on redelivery instead of hanging forever."""
+    from datetime import datetime, timedelta, timezone
+
+    _seed_job(jobs_table)
+    jobs.transition_status("job-1", "PENDING", table=jobs_table)
+    jobs.transition_status("job-1", "PROCESSING", table=jobs_table)
+    old = (datetime.now(timezone.utc)
+           - timedelta(minutes=20)).isoformat().replace("+00:00", "Z")
+    jobs_table.update_item(
+        Key={"jobId": "job-1"},
+        UpdateExpression="SET processingStartedAt = :t",
+        ExpressionAttributeValues={":t": old})
+    s3_buckets.put_object(Bucket="smp-original-test",
+                          Key="uploads/user-1/job-1/photo.jpg",
+                          Body=make_jpeg(800, 600))
+    result = handler.lambda_handler(_sqs_event("job-1"), None)
+    assert result == {"batchItemFailures": []}
+    assert jobs.get_job("job-1", table=jobs_table)["status"] == "COMPLETED"
+
+
+def test_fresh_processing_job_is_skipped(jobs_table, s3_buckets):
+    """A job that entered PROCESSING moments ago is genuinely in
+    flight — a duplicate delivery must not double-process it."""
+    _seed_job(jobs_table)
+    jobs.transition_status("job-1", "PENDING", table=jobs_table)
+    jobs.transition_status("job-1", "PROCESSING", table=jobs_table)
+    s3_buckets.put_object(Bucket="smp-original-test",
+                          Key="uploads/user-1/job-1/photo.jpg",
+                          Body=make_jpeg(800, 600))
+    result = handler.lambda_handler(_sqs_event("job-1"), None)
+    assert result == {"batchItemFailures": []}
+    assert jobs.get_job("job-1", table=jobs_table)["status"] == "PROCESSING"
+
+
+def test_missing_ffmpeg_marks_video_job_failed(monkeypatch, jobs_table,
+                                               s3_buckets):
+    """No ffmpeg binary (layer not attached) is a permanent failure:
+    the job goes FAILED with an actionable message instead of
+    sitting at PROCESSING forever."""
+    from tests.test_processing import make_video
+
+    jobs.create_job({
+        "jobId": "job-1", "userId": "user-1",
+        "originalFilename": "clip.mp4", "mediaType": "video",
+        "originalSizeBytes": 1024,
+        "originalKey": "uploads/user-1/job-1/clip.mp4",
+        "processingOptions": {"format": "mp4"},
+    }, table=jobs_table)
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        clip = f"{tmp}/clip.mp4"
+        make_video(clip)
+        with open(clip, "rb") as fh:
+            s3_buckets.put_object(Bucket="smp-original-test",
+                                  Key="uploads/user-1/job-1/clip.mp4",
+                                  Body=fh.read())
+
+    def _no_ffmpeg(*args, **kwargs):
+        raise FileNotFoundError("[Errno 2] No such file or directory: 'ffmpeg'")
+
+    monkeypatch.setattr(handler, "process_video", _no_ffmpeg)
+    result = handler.lambda_handler(
+        _sqs_event("job-1", key="uploads/user-1/job-1/clip.mp4"), None)
+    assert result == {"batchItemFailures": []}  # consumed, not redriven
+    stored = jobs.get_job("job-1", table=jobs_table)
+    assert stored["status"] == "FAILED"
+    assert "ffmpeg" in stored["errorMessage"].lower()

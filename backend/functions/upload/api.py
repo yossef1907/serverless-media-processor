@@ -167,6 +167,65 @@ def get_stats(user_id: str, table=None) -> tuple[int, dict]:
     }
 
 
+def get_system_stats(user_id: str, table=None, cloudwatch=None,
+                     sqs=None) -> tuple[int, dict]:
+    """GET /stats/system — live CloudWatch + SQS numbers for Monitoring.
+
+    Processor Lambda metrics (last 24 h) plus the processing queue
+    depth. Every metric is fetched defensively: a failed lookup yields
+    ``None`` for that field rather than failing the whole endpoint.
+    ``cloudwatch``/``sqs`` clients are injectable for unit tests.
+    """
+    _require_user(user_id)
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    stats: dict = {"generatedAt": now.isoformat().replace("+00:00", "Z")}
+    fn_name = config.PROCESSOR_FUNCTION_NAME
+    queue_url = config.PROCESSING_QUEUE_URL
+
+    cw = cloudwatch or boto3.client("cloudwatch",
+                                    region_name=config.AWS_REGION)
+    if fn_name:
+        for key, metric, stat in (
+                ("lambdaInvocations", "Invocations", "Sum"),
+                ("lambdaErrors", "Errors", "Sum"),
+                ("lambdaDurationAvgMs", "Duration", "Average"),
+                ("lambdaThrottles", "Throttles", "Sum")):
+            try:
+                resp = cw.get_metric_statistics(
+                    Namespace="AWS/Lambda", MetricName=metric,
+                    Dimensions=[{"Name": "FunctionName", "Value": fn_name}],
+                    StartTime=now - timedelta(hours=24), EndTime=now,
+                    Period=86400, Statistics=[stat])
+                points = resp.get("Datapoints", [])
+                stats[key] = int(points[0][stat]) if points else 0
+            except Exception:
+                stats[key] = None
+
+    if queue_url:
+        try:
+            client = sqs or boto3.client("sqs",
+                                         region_name=config.AWS_REGION)
+            attrs = client.get_queue_attributes(
+                QueueUrl=queue_url,
+                AttributeNames=["ApproximateNumberOfMessages",
+                                "ApproximateNumberOfMessagesNotVisible",
+                                "ApproximateAgeOfOldestMessage"]
+            ).get("Attributes", {})
+            stats["sqsMessagesAvailable"] = int(
+                attrs.get("ApproximateNumberOfMessages", 0))
+            stats["sqsMessagesInFlight"] = int(
+                attrs.get("ApproximateNumberOfMessagesNotVisible", 0))
+            stats["sqsOldestMessageAgeSeconds"] = int(
+                attrs.get("ApproximateAgeOfOldestMessage", 0))
+        except Exception:
+            stats["sqsMessagesAvailable"] = None
+            stats["sqsMessagesInFlight"] = None
+            stats["sqsOldestMessageAgeSeconds"] = None
+    return 200, stats
+
+
 def retry_job(job_id: str, user_id: str, table=None) -> tuple[int, dict]:
     """POST /jobs/{id}/retry — FAILED -> RETRYING -> PENDING + re-queue."""
     _require_user(user_id)
@@ -239,6 +298,8 @@ def route(method: str, path: str, query: dict | None, body: dict | None,
             return list_jobs(user_id, query, table=table)
         if method == "GET" and parts == ["stats"]:
             return get_stats(user_id, table=table)
+        if method == "GET" and parts == ["stats", "system"]:
+            return get_system_stats(user_id, table=table)
         if method == "GET" and len(parts) == 2 and parts[0] == "jobs":
             return get_job_endpoint(parts[1], user_id, table=table)
         if method == "GET" and len(parts) == 3 and parts[0] == "jobs" \

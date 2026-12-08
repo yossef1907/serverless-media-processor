@@ -41,12 +41,17 @@ Parameters:
     Type: Number
     Default: 10
     Description: Max concurrent processing Lambdas (cost/scale guardrail).
+  FfmpegLayerArn:
+    Type: String
+    Default: ""
+    Description: "Optional ARN of a published ffmpeg/ffprobe Lambda layer (deployment guide §6). Empty = no layer; video jobs fail with a clear error instead of hanging."
 
 Conditions:
   HasFrontendBucket: !Not [!Equals [!Ref FrontendBucketName, ""]]
   HasOriginalBucket: !Not [!Equals [!Ref OriginalBucketName, ""]]
   HasProcessedBucket: !Not [!Equals [!Ref ProcessedBucketName, ""]]
   HasNotificationEmail: !Not [!Equals [!Ref NotificationEmail, ""]]
+  HasFfmpegLayer: !Not [!Equals [!Ref FfmpegLayerArn, ""]]
 
 Globals:
   Function:
@@ -370,6 +375,7 @@ Resources:
           PROCESSING_QUEUE_URL: !Ref ProcessingQueue
           USER_POOL_ID: !Ref UserPool
           USER_POOL_CLIENT_ID: !Ref UserPoolClient
+          PROCESSOR_FUNCTION_NAME: !Ref ProcessingFunction
       Policies:
         - Statement:
             - Effect: Allow
@@ -385,6 +391,14 @@ Resources:
                 - !Sub "${ProcessedBucket.Arn}/processed/*"
             - Effect: Allow
               Action: [sqs:SendMessage]
+              Resource: !GetAtt ProcessingQueue.Arn
+            # GET /stats/system (Monitoring page): live CloudWatch
+            # processor metrics + queue depth. Read-only.
+            - Effect: Allow
+              Action: [cloudwatch:GetMetricStatistics]
+              Resource: "*"
+            - Effect: Allow
+              Action: [sqs:GetQueueAttributes]
               Resource: !GetAtt ProcessingQueue.Arn
       Events:
         CreateUpload:
@@ -422,6 +436,13 @@ Resources:
             Path: /stats
             Method: GET
             Auth: {Authorizer: CognitoAuthorizer}
+        GetSystemStats:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MediaApi
+            Path: /stats/system
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
         RetryJob:
           Type: Api
           Properties:
@@ -447,6 +468,9 @@ Resources:
       Timeout: 300
       ReservedConcurrentExecutions: !Ref ProcessorReservedConcurrency
       EphemeralStorage: {Size: 1024}  # /tmp for ffmpeg work files
+      # ffmpeg/ffprobe layer (deployment guide §6). Empty parameter =
+      # no layer; video jobs then fail with a clear error message.
+      Layers: !If [HasFfmpegLayer, [!Ref FfmpegLayerArn], !Ref "AWS::NoValue"]
       Environment:
         Variables:
           ENVIRONMENT: !Ref Environment

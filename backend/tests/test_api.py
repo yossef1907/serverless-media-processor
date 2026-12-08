@@ -89,6 +89,45 @@ def test_stats_aggregates(jobs_table):
     assert stats["savedPercent"] == 50.0
 
 
+def test_system_stats_route_exists(jobs_table):
+    """GET /stats/system routes (no metrics configured in tests, so
+    only generatedAt is returned — the endpoint itself must exist)."""
+    status, payload = route("GET", "/stats/system", {}, {}, "user-1",
+                            table=jobs_table)
+    assert status == 200
+    assert payload["generatedAt"]
+
+
+def test_system_stats_with_fake_clients(monkeypatch, jobs_table):
+    """CloudWatch + SQS numbers flow through with the Monitoring
+    page's field names."""
+    from shared import config
+
+    class FakeCW:
+        def get_metric_statistics(self, **kw):
+            stat = kw["Statistics"][0]
+            return {"Datapoints": [{stat: 7}]}
+
+    class FakeSQS:
+        def get_queue_attributes(self, **kw):
+            return {"Attributes": {
+                "ApproximateNumberOfMessages": "3",
+                "ApproximateNumberOfMessagesNotVisible": "1",
+                "ApproximateAgeOfOldestMessage": "42"}}
+
+    monkeypatch.setattr(config, "PROCESSOR_FUNCTION_NAME", "test-processor")
+    monkeypatch.setattr(config, "PROCESSING_QUEUE_URL",
+                        "https://sqs.test/queue")
+    status, payload = api.get_system_stats(
+        "user-1", table=jobs_table, cloudwatch=FakeCW(), sqs=FakeSQS())
+    assert status == 200
+    assert payload["lambdaInvocations"] == 7
+    assert payload["lambdaErrors"] == 7
+    assert payload["sqsMessagesAvailable"] == 3
+    assert payload["sqsMessagesInFlight"] == 1
+    assert payload["sqsOldestMessageAgeSeconds"] == 42
+
+
 def test_retry_only_failed_jobs(jobs_table):
     p = _create(table=jobs_table)
     with pytest.raises(ApiError) as exc:

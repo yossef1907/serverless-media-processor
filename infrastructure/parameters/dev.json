@@ -5,7 +5,7 @@
   },
   {
     "ParameterKey": "AllowedOrigin",
-    "ParameterValue": "http://localhost:5173"
+    "ParameterValue": "https://drj4egdbpz7ev.cloudfront.net"
   },
   {
     "ParameterKey": "FrontendBucketName",
@@ -26,5 +26,9 @@
   {
     "ParameterKey": "ProcessorReservedConcurrency",
     "ParameterValue": "10"
+  },
+  {
+    "ParameterKey": "FfmpegLayerArn",
+    "ParameterValue": ""
   }
 ]
