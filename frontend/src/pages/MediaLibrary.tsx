@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Download, FileArchive, FileAudio, FileImage, FileText, FileVideo, Presentation } from 'lucide-react';
 import { api, isApiConfigured } from '../services/api';
+import { hasActiveJob, useLivePolling } from '../hooks/useLivePolling';
 import type { DownloadFile, Job } from '../types';
 import EmptyState from '../components/EmptyState';
 import { formatBytes, savingsPercent } from '../utils/format';
@@ -12,13 +13,26 @@ export default function MediaLibrary() {
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState<string | null>(null);
 
+  const loadLibrary = useCallback(() => {
+    api.listJobs('ALL', 100).then(setJobs).catch((e) => setError(e instanceof Error ? e.message : 'Failed to load library.')).finally(() => setLoading(false));
+  }, []);
+
   useEffect(() => {
     if (!isApiConfigured) { setLoading(false); return; }
-    api.listJobs('COMPLETED', 100).then(setJobs).catch((e) => setError(e instanceof Error ? e.message : 'Failed to load library.')).finally(() => setLoading(false));
-  }, []);
+    loadLibrary();
+  }, [loadLibrary]);
+
+  // Live library: while any job is still processing, refetch every
+  // 3 s so the finished file appears here by itself — no refresh.
+  const hasActive = hasActiveJob(jobs.map((j) => j.status));
+  useLivePolling(hasActive, loadLibrary);
 
   // Fetch the presigned download URLs for each completed job, so cards
   // can show the real processed photo and offer per-file local downloads.
+  // Keyed on the *set* of completed job ids, not the jobs array: the
+  // live poll replaces the array every 3 s, and re-fetching every
+  // download URL on each poll would be pure waste.
+  const completedIds = jobs.filter((j) => j.status === 'COMPLETED').map((j) => j.jobId).sort().join(',');
   useEffect(() => {
     const completed = jobs.filter((j) => j.status === 'COMPLETED');
     if (completed.length === 0) return;
@@ -33,7 +47,8 @@ export default function MediaLibrary() {
       setFilesByJob(map);
     });
     return () => { cancelled = true; };
-  }, [jobs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [completedIds]);
 
   async function downloadLocally(jobId: string, file: DownloadFile) {
     setDownloading(`${jobId}:${file.label}`);
@@ -48,7 +63,7 @@ export default function MediaLibrary() {
 
   return (
     <div className="space-y-6 pb-16 md:pb-0">
-      <div><h1 className="text-2xl font-bold">Media Library</h1><p className="text-sm text-slate-500">Completed jobs — original vs processed size, with secure downloads.</p></div>
+      <div><h1 className="text-2xl font-bold">Media Library</h1><p className="text-sm text-slate-500">Completed jobs — original vs processed size, with secure downloads.</p>{hasActive && <p className="mt-1 flex items-center gap-1 text-xs text-emerald-600"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> A file is still processing — it appears here automatically when it completes.</p>}</div>
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
       {loading ? <p className="text-slate-500">Loading library…</p> : completed.length === 0 ? <EmptyState title="Library is empty" body="Processed files will appear here once a job completes." /> : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

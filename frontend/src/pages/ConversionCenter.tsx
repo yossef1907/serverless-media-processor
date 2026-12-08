@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, Download, FileArchive, FileAudio, FileImage, FileText, FileVideo, Layers, RefreshCw, XCircle } from 'lucide-react';
 import { api, isApiConfigured } from '../services/api';
+import { hasActiveJob, useLivePolling } from '../hooks/useLivePolling';
 import type { ConversionCatalog, ConversionEntry, Job } from '../types';
 import EmptyState from '../components/EmptyState';
 import { formatBytes, savingsPercent } from '../utils/format';
@@ -49,11 +50,18 @@ export default function ConversionCenter() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [zipping, setZipping] = useState(false);
 
+  // Live history: while any conversion is still running, refetch
+  // every 3 s so the row flips to COMPLETED by itself — the customer
+  // never has to refresh the page to see a job finish.
+  const loadHistory = useCallback(() => {
+    api.listJobs('ALL', 50).then(setHistory).catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     if (!isApiConfigured) return;
     api.getConversions().then(setCatalog).catch((e) => setError(e instanceof Error ? e.message : 'Failed to load conversions.'));
-    api.listJobs('ALL', 50).then(setHistory).catch(() => undefined);
-  }, []);
+    loadHistory();
+  }, [loadHistory]);
 
   const firstExt = files[0] ? extOf(files[0].name) : '';
   const firstKind = KIND_OF_EXT[firstExt] ?? '';
@@ -86,6 +94,8 @@ export default function ConversionCenter() {
   const showUpscaleNote = !!chosen && (RESOLUTIONS.has(chosen.target) || chosen.target === 'upscale' || chosen.target === 'ai-upscale');
 
   const conversionJobs = history.filter((j) => j.processingOptions?.conversion);
+  const hasActive = hasActiveJob(conversionJobs.map((j) => j.status));
+  useLivePolling(hasActive, loadHistory);
 
   async function convertAll() {
     if (!chosen || files.length === 0) return;
@@ -103,7 +113,7 @@ export default function ConversionCenter() {
       }
     }
     setUploading(false);
-    api.listJobs('ALL', 50).then(setHistory).catch(() => undefined);
+    loadHistory();
   }
 
   function cleanParams(): Record<string, string | number> {
@@ -240,9 +250,12 @@ export default function ConversionCenter() {
       <div className="card">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">Conversion history</h2>
-          <button className="btn-secondary !px-3 !py-1.5 !text-xs" disabled={selected.size === 0 || zipping} onClick={downloadZip}>
-            <Download className="h-3.5 w-3.5" /> {zipping ? 'Zipping…' : 'Download selected as ZIP'}
-          </button>
+          <div className="flex items-center gap-2">
+            {hasActive && <span className="flex items-center gap-1 text-xs text-emerald-600"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> Updating live…</span>}
+            <button className="btn-secondary !px-3 !py-1.5 !text-xs" disabled={selected.size === 0 || zipping} onClick={downloadZip}>
+              <Download className="h-3.5 w-3.5" /> {zipping ? 'Zipping…' : 'Download selected as ZIP'}
+            </button>
+          </div>
         </div>
         {conversionJobs.some((j) => j.status !== 'COMPLETED') && (
           <p className="mt-2 text-xs text-slate-500">Only completed conversions can be selected for ZIP download — a job still shows UPLOADED while it waits to be processed.</p>
