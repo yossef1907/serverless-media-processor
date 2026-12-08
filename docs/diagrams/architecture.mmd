@@ -14,8 +14,8 @@ flowchart TB
     CW["CloudWatch<br/>dashboard + 2 alarms"]
     SNS["SNS Topic<br/>alarm notifications"]
     IAM["IAM<br/>least-privilege roles per function"]
-    BUD["AWS Budgets<br/>$5/mo alert (not a hard cap)"]
-    GH["GitHub Actions (OIDC)<br/>CI + sam deploy"]
+    COST["Cost control<br/>spend limit in AWS Settings"]
+    GH["GitHub Actions<br/>CI: tests + lint"]
 
     User --> CF --> S3FE
     User --> Cog
@@ -27,9 +27,6 @@ flowchart TB
     APIL --> DDB
     APIL -->|presigned GET| S3P
     CW --> SNS
-    GH -->|sam deploy| APIGW
-    GH -->|s3 sync| S3FE
     IAM -.-> APIL
     IAM -.-> PROC
-    BUD -.-> SNS
 ```

@@ -1,6 +1,6 @@
 ```mermaid
 flowchart TB
-    DEV["Developer / GitHub Actions (OIDC)"] --> SAM["SAM build + sam deploy<br/>template.yaml, 720 lines"]
+    DEV["Developer (CloudShell)"] --> SAM["SAM build + sam deploy<br/>template.yaml, 719 lines"]
     SAM --> CFN["CloudFormation stack (eu-north-1)"]
     CFN --> CF["CloudFront distribution"]
     CFN --> S3FE["S3 Frontend Bucket"]
@@ -9,6 +9,5 @@ flowchart TB
     CFN --> DDB["DynamoDB Jobs"]
     CFN --> S3["S3 Original + Processed"]
     CFN --> CW["CloudWatch dashboard + alarms"]
-    CFN --> BUD["AWS Budgets $5/mo"]
     CF --> User["Public HTTPS users"]
 ```
