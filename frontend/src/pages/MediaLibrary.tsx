@@ -30,7 +30,7 @@ export default function MediaLibrary() {
             return (
               <div key={job.jobId} className="card">
                 <div className="flex h-32 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800">
-                  {job.fileType.startsWith('video') ? <FileVideo className="h-10 w-10 text-violet-500" /> : <FileImage className="h-10 w-10 text-brand-500" />}
+                  {job.mediaType === 'video' ? <FileVideo className="h-10 w-10 text-violet-500" /> : <FileImage className="h-10 w-10 text-brand-500" />}
                 </div>
                 <p className="mt-3 truncate font-semibold" title={job.originalFilename}>{job.originalFilename}</p>
                 <p className="mt-1 text-xs text-slate-500">Original {formatBytes(job.originalSizeBytes)} → Processed {formatBytes(job.processedSizeBytes)} · {saving}% smaller</p>

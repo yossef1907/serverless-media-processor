@@ -33,7 +33,7 @@ export default function JobCard({ job, onRetry }: { job: Job; onRetry?: (jobId: 
         <div className="min-w-0">
           <p className="truncate font-semibold" title={job.originalFilename}>{job.originalFilename}</p>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            {job.fileType} · {formatBytes(job.originalSizeBytes)}
+            {job.mediaType} · {formatBytes(job.originalSizeBytes)}
             {job.processedSizeBytes ? ` → ${formatBytes(job.processedSizeBytes)} (${saving}% smaller)` : ''}
             {' · '}{formatDateTime(job.createdAt)}
           </p>

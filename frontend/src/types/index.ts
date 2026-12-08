@@ -11,7 +11,7 @@ export interface Job {
   jobId: string;
   userId: string;
   originalFilename: string;
-  fileType: string;
+  mediaType: 'image' | 'video';
   contentType: string;
   originalSizeBytes: number;
   processedSizeBytes?: number;
