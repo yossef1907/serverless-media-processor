@@ -6,7 +6,7 @@ import type { DashboardStats, Job } from '../types';
 import StatCard from '../components/StatCard';
 import JobCard from '../components/JobCard';
 import EmptyState from '../components/EmptyState';
-import { formatBytes } from '../utils/format';
+import { buildUploadTrend, formatBytes } from '../utils/format';
 import { JobsByStatusChart, UploadTrendChart } from '../components/Charts';
 
 export default function Dashboard() {
@@ -17,7 +17,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!isApiConfigured) { setLoading(false); return; }
-    Promise.all([api.getStats(), api.listJobs(undefined, 5)])
+    Promise.all([api.getStats(), api.listJobs(undefined, 100)])
       .then(([s, j]) => { setStats(s); setJobs(j); })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load dashboard.'))
       .finally(() => setLoading(false));
@@ -42,15 +42,17 @@ export default function Dashboard() {
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="card"><h2 className="font-semibold">Storage &amp; savings</h2>
-              <p className="mt-3 flex items-center gap-2 text-sm"><HardDrive className="h-4 w-4 text-slate-500" /> Original: {formatBytes(stats?.totalOriginalBytes)} · Processed: {formatBytes(stats?.totalProcessedBytes)}</p>
-              <p className="mt-2 flex items-center gap-2 text-sm"><TrendingDown className="h-4 w-4 text-emerald-600" /> Saved {formatBytes(stats?.totalSavingsBytes)} ({stats?.savingsPercent ?? 0}%)</p>
+              <p className="mt-3 flex items-center gap-2 text-sm"><HardDrive className="h-4 w-4 text-slate-500" /> Original: {formatBytes(stats?.originalBytes)} · Processed: {formatBytes(stats?.processedBytes)}</p>
+              <p className="mt-2 flex items-center gap-2 text-sm"><TrendingDown className="h-4 w-4 text-emerald-600" /> {(stats?.savedBytes ?? 0) >= 0
+                ? `Saved ${formatBytes(stats?.savedBytes)} (${stats?.savedPercent ?? 0}%)`
+                : `Processed output is ${formatBytes(-(stats?.savedBytes ?? 0))} larger than the originals (${Math.abs(stats?.savedPercent ?? 0)}% growth — format conversions can grow files)`}</p>
             </div>
             <div className="card"><h2 className="font-semibold">Jobs by status</h2><div className="mt-2"><JobsByStatusChart data={stats ? Object.entries({ Completed: stats.completedJobs, Pending: stats.pendingJobs, Failed: stats.failedJobs, Processing: stats.processingJobs }).map(([status, count]) => ({ status, count })) : []} /></div></div>
           </div>
-          <div className="card"><h2 className="font-semibold">Upload trend</h2><div className="mt-2"><UploadTrendChart data={[]} /></div><p className="mt-1 text-xs text-slate-500">Trend history comes from the /stats API once jobs exist; no sample data is shown.</p></div>
+          <div className="card"><h2 className="font-semibold">Upload trend</h2><div className="mt-2"><UploadTrendChart data={buildUploadTrend(jobs)} /></div><p className="mt-1 text-xs text-slate-500">Uploads and completions per day over the last 14 days, from your real jobs.</p></div>
           <section>
             <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Recent activity</h2><Link to="/jobs" className="text-sm font-semibold text-brand-600">View all jobs</Link></div>
-            {jobs.length === 0 ? <EmptyState title="No jobs yet" body="Upload your first file and it will appear here with live status updates." /> : <div className="space-y-3">{jobs.map((j) => <JobCard key={j.jobId} job={j} />)}</div>}
+            {jobs.length === 0 ? <EmptyState title="No jobs yet" body="Upload your first file and it will appear here with live status updates." /> : <div className="space-y-3">{jobs.slice(0, 5).map((j) => <JobCard key={j.jobId} job={j} />)}</div>}
           </section>
         </>
       )}

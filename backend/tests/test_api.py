@@ -89,6 +89,23 @@ def test_stats_aggregates(jobs_table):
     assert stats["savedPercent"] == 50.0
 
 
+def test_stats_savings_completed_only_and_signed(jobs_table):
+    """In-flight jobs must not invent savings; a conversion that
+    grows the file reports negative savings honestly."""
+    done = _create(table=jobs_table)
+    jobs.transition_status(done["jobId"], "PENDING", table=jobs_table)
+    jobs.transition_status(done["jobId"], "PROCESSING", table=jobs_table)
+    jobs.transition_status(done["jobId"], "COMPLETED", table=jobs_table,
+                           processedSizeBytes=4096)
+    _create(filename="inflight.png", table=jobs_table)
+    status, stats = api.get_stats("user-1", table=jobs_table)
+    assert stats["totalJobs"] == 2
+    assert stats["originalBytes"] == 2048
+    assert stats["processedBytes"] == 4096
+    assert stats["savedBytes"] == -2048
+    assert stats["savedPercent"] == -100.0
+
+
 def test_system_stats_route_exists(jobs_table):
     """GET /stats/system routes (no metrics configured in tests, so
     only generatedAt is returned — the endpoint itself must exist)."""

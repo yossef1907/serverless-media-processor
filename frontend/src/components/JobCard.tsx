@@ -1,6 +1,6 @@
 import { AlertCircle, CheckCircle2, Clock, Download, Loader2, RefreshCw } from 'lucide-react';
 import type { Job } from '../types';
-import { formatBytes, formatDateTime, formatDurationMs, savingsPercent } from '../utils/format';
+import { formatBytes, formatDateTime, formatDurationMs, jobDurationMs, sizeChangeLabel } from '../utils/format';
 import { api } from '../services/api';
 import { useState } from 'react';
 
@@ -16,7 +16,6 @@ const STATUS_STYLE: Record<string, string> = {
 export default function JobCard({ job, onRetry }: { job: Job; onRetry?: (jobId: string) => void }) {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
-  const saving = job.processedSizeBytes ? savingsPercent(job.originalSizeBytes, job.processedSizeBytes) : 0;
 
   async function handleDownload() {
     setError(''); setDownloading(true);
@@ -36,7 +35,7 @@ export default function JobCard({ job, onRetry }: { job: Job; onRetry?: (jobId: 
           <p className="truncate font-semibold" title={job.originalFilename}>{job.originalFilename}</p>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             {job.mediaType} · {formatBytes(job.originalSizeBytes)}
-            {job.processedSizeBytes ? ` → ${formatBytes(job.processedSizeBytes)} (${saving}% smaller)` : ''}
+            {job.processedSizeBytes ? ` → ${formatBytes(job.processedSizeBytes)} (${sizeChangeLabel(job.originalSizeBytes, job.processedSizeBytes)})` : ''}
             {' · '}{formatDateTime(job.createdAt)}
           </p>
         </div>
@@ -49,7 +48,7 @@ export default function JobCard({ job, onRetry }: { job: Job; onRetry?: (jobId: 
         </span>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
-        <span>Duration: {formatDurationMs(job.durationMs)}</span>
+        <span>Duration: {formatDurationMs(jobDurationMs(job))}</span>
         {job.outputs && <span>Outputs: {job.outputs.map((o) => o.label).join(', ')}</span>}
         {job.errorMessage && <span className="text-red-600 dark:text-red-400">Error: {job.errorMessage}</span>}
       </div>

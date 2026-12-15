@@ -24,7 +24,7 @@ export default function SettingsPage() {
       <div className="card">
         <h2 className="font-semibold">Profile</h2>
         <dl className="mt-3 space-y-2 text-sm">
-          <div className="flex gap-4"><dt className="w-28 text-slate-500">Email</dt><dd className="font-medium">{user?.username ?? '—'}</dd></div>
+          <div className="flex gap-4"><dt className="w-28 text-slate-500">Email</dt><dd className="font-medium">{user?.email ?? '—'}</dd></div>
           <div className="flex gap-4"><dt className="w-28 text-slate-500">User ID</dt><dd className="font-mono text-xs">{user?.userId ?? '—'}</dd></div>
         </dl>
       </div>

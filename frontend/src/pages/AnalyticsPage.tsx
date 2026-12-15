@@ -5,7 +5,7 @@ import StatCard from '../components/StatCard';
 import EmptyState from '../components/EmptyState';
 import { JobsByStatusChart, UploadTrendChart } from '../components/Charts';
 import { CheckCircle2, TrendingDown, XCircle } from 'lucide-react';
-import { formatBytes } from '../utils/format';
+import { buildUploadTrend, formatBytes } from '../utils/format';
 
 export default function AnalyticsPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -17,22 +17,8 @@ export default function AnalyticsPage() {
     api.getStats().then(setStats).catch((e) => setError(e instanceof Error ? e.message : 'Failed to load analytics.'));
     // Upload trend is built from the real job list: uploads and
     // completions per day over the last 14 days (never sample data).
-    api.listJobs('ALL', 100).then((jobs) => {
-      const days: { date: string; uploads: number; completed: number }[] = [];
-      const today = new Date();
-      for (let i = 13; i >= 0; i--) {
-        const d = new Date(today);
-        d.setDate(today.getDate() - i);
-        days.push({ date: d.toISOString().slice(0, 10), uploads: 0, completed: 0 });
-      }
-      for (const job of jobs) {
-        const day = days.find((x) => x.date === (job.createdAt ?? '').slice(0, 10));
-        if (!day) continue;
-        day.uploads += 1;
-        if (job.status === 'COMPLETED') day.completed += 1;
-      }
-      setTrend(days);
-    }).catch(() => { /* stats card errors are shown; trend stays empty */ });
+    api.listJobs('ALL', 100).then((jobs) => setTrend(buildUploadTrend(jobs)))
+      .catch(() => { /* stats card errors are shown; trend stays empty */ });
   }, []);
 
   if (!isApiConfigured) return <EmptyState title="Backend not connected" body="Analytics are computed from real /stats data. Set VITE_API_URL — no sample charts are shown." />;
@@ -48,7 +34,7 @@ export default function AnalyticsPage() {
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Success rate" value={`${successRate}%`} icon={CheckCircle2} />
         <StatCard title="Failure rate" value={`${failureRate}%`} icon={XCircle} tone="text-red-600 bg-red-50 dark:bg-red-900/30" />
-        <StatCard title="Compression savings" value={formatBytes(stats?.totalSavingsBytes)} subtitle={`${stats?.savingsPercent ?? 0}% average`} icon={TrendingDown} tone="text-emerald-600 bg-emerald-50 dark:bg-emerald-900/30" />
+        <StatCard title="Compression savings" value={formatBytes(stats?.savedBytes)} subtitle={`${stats?.savedPercent ?? 0}% of original size${(stats?.savedBytes ?? 0) < 0 ? ' (outputs larger overall)' : ''}`} icon={TrendingDown} tone="text-emerald-600 bg-emerald-50 dark:bg-emerald-900/30" />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card"><h2 className="font-semibold">Upload trend</h2><div className="mt-2"><UploadTrendChart data={trend} /></div></div>

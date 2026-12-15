@@ -25,9 +25,9 @@ export interface Job {
   processedSizeBytes?: number;
   status: JobStatus;
   createdAt: string;
-  startedAt?: string;
-  completedAt?: string;
-  durationMs?: number;
+  updatedAt?: string;
+  processingStartedAt?: string | null;
+  processingDurationMs?: number | null;
   errorMessage?: string;
   outputs?: JobOutput[];
   settings?: ProcessingSettings;
@@ -98,20 +98,20 @@ export interface DashboardStats {
   pendingJobs: number;
   failedJobs: number;
   processingJobs: number;
-  totalOriginalBytes: number;
-  totalProcessedBytes: number;
-  totalSavingsBytes: number;
-  savingsPercent: number;
+  originalBytes: number;
+  processedBytes: number;
+  savedBytes: number;
+  savedPercent: number;
 }
 
 export interface SystemStats {
-  lambdaInvocations?: number;
-  lambdaErrors?: number;
-  lambdaDurationAvgMs?: number;
-  lambdaThrottles?: number;
-  sqsMessagesAvailable?: number;
-  sqsMessagesInFlight?: number;
-  sqsOldestMessageAgeSeconds?: number;
+  lambdaInvocations?: number | null;
+  lambdaErrors?: number | null;
+  lambdaDurationAvgMs?: number | null;
+  lambdaThrottles?: number | null;
+  sqsMessagesAvailable?: number | null;
+  sqsMessagesInFlight?: number | null;
+  sqsOldestMessageAgeSeconds?: number | null;
   jobsByStatus?: Record<string, number>;
   generatedAt?: string;
 }

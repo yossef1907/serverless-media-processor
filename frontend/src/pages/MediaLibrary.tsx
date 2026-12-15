@@ -4,7 +4,7 @@ import { api, isApiConfigured } from '../services/api';
 import { hasActiveJob, useLivePolling } from '../hooks/useLivePolling';
 import type { DownloadFile, Job } from '../types';
 import EmptyState from '../components/EmptyState';
-import { formatBytes, savingsPercent } from '../utils/format';
+import { formatBytes, sizeChangeLabel } from '../utils/format';
 
 export default function MediaLibrary() {
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -68,7 +68,6 @@ export default function MediaLibrary() {
       {loading ? <p className="text-slate-500">Loading library…</p> : completed.length === 0 ? <EmptyState title="Library is empty" body="Processed files will appear here once a job completes." /> : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {completed.map((job) => {
-            const saving = job.processedSizeBytes ? savingsPercent(job.originalSizeBytes, job.processedSizeBytes) : 0;
             const files = filesByJob[job.jobId] ?? [];
             const processed = files.filter((f) => f.label !== 'original');
             const previewFile = files.find((f) => f.label === 'thumbnail') ?? processed[0];
@@ -103,7 +102,7 @@ export default function MediaLibrary() {
                   </div>
                 )}
                 <p className="mt-3 truncate font-semibold" title={job.originalFilename}>{job.originalFilename}</p>
-                <p className="mt-1 text-xs text-slate-500">Original {formatBytes(job.originalSizeBytes)} → Processed {formatBytes(job.processedSizeBytes)} · {saving}% smaller</p>
+                <p className="mt-1 text-xs text-slate-500">Original {formatBytes(job.originalSizeBytes)} → Processed {formatBytes(job.processedSizeBytes)} · {sizeChangeLabel(job.originalSizeBytes, job.processedSizeBytes)}</p>
                 {job.outputs && <p className="mt-1 text-xs text-slate-500">Outputs: {job.outputs.map((o) => o.label).join(', ')}</p>}
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button

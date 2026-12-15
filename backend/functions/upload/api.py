@@ -157,9 +157,15 @@ def get_stats(user_id: str, table=None) -> tuple[int, dict]:
     original_bytes = processed_bytes = 0
     for item in items:
         by_status[item["status"]] = by_status.get(item["status"], 0) + 1
-        original_bytes += int(item.get("originalSizeBytes") or 0)
-        processed_bytes += int(item.get("processedSizeBytes") or 0)
-    saved = max(0, original_bytes - processed_bytes)
+        # Savings only make sense for finished jobs: counting an
+        # in-flight job's original with 0 processed would invent
+        # savings that never happened.
+        if item["status"] == "COMPLETED":
+            original_bytes += int(item.get("originalSizeBytes") or 0)
+            processed_bytes += int(item.get("processedSizeBytes") or 0)
+    # Signed on purpose: conversions can grow files, and clamping to
+    # 0 would hide that instead of reporting it honestly.
+    saved = original_bytes - processed_bytes
     return 200, {
         "totalJobs": total,
         "completedJobs": by_status.get("COMPLETED", 0),

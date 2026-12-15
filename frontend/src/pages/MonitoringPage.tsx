@@ -37,7 +37,7 @@ export default function MonitoringPage() {
           <div className="card">
             <h2 className="flex items-center gap-2 font-semibold"><Activity className="h-4 w-4 text-brand-600" /> Queue health</h2>
             <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-              <div><dt className="text-slate-500">Oldest message age</dt><dd className="font-semibold">{stats.sqsOldestMessageAgeSeconds === undefined ? '—' : `${stats.sqsOldestMessageAgeSeconds}s`}</dd></div>
+              <div><dt className="text-slate-500">Oldest message age</dt><dd className="font-semibold">{stats.sqsOldestMessageAgeSeconds == null ? '—' : `${stats.sqsOldestMessageAgeSeconds} s`}</dd></div>
               <div><dt className="text-slate-500">Lambda throttles</dt><dd className="font-semibold">{stats.lambdaThrottles ?? '—'}</dd></div>
               <div><dt className="text-slate-500">Generated at</dt><dd className="font-semibold">{stats.generatedAt ?? '—'}</dd></div>
             </dl>

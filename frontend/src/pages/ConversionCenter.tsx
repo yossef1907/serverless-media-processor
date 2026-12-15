@@ -4,7 +4,7 @@ import { api, isApiConfigured } from '../services/api';
 import { hasActiveJob, useLivePolling } from '../hooks/useLivePolling';
 import type { ConversionCatalog, ConversionEntry, Job } from '../types';
 import EmptyState from '../components/EmptyState';
-import { formatBytes, savingsPercent } from '../utils/format';
+import { formatBytes, sizeChangeLabel } from '../utils/format';
 
 const KIND_OF_EXT: Record<string, string> = {
   jpg: 'image', jpeg: 'image', png: 'image', webp: 'image', gif: 'image',
@@ -44,7 +44,7 @@ export default function ConversionCenter() {
   const [target, setTarget] = useState('');
   const [params, setParams] = useState<Record<string, string>>({});
   const [progress, setProgress] = useState<Record<string, number>>({});
-  const [results, setResults] = useState<Record<string, { ok: boolean; message: string }>>({});
+  const [results, setResults] = useState<Record<string, { ok: boolean; message: string; jobId?: string }>>({});
   const [uploading, setUploading] = useState(false);
   const [history, setHistory] = useState<Job[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -93,6 +93,15 @@ export default function ConversionCenter() {
   const chosen = targets.find((t) => t.target === target);
   const showUpscaleNote = !!chosen && (RESOLUTIONS.has(chosen.target) || chosen.target === 'upscale' || chosen.target === 'ai-upscale');
 
+  const catalogCounts = useMemo(() => {
+    const all = catalog?.conversions ?? [];
+    return {
+      total: all.length,
+      supported: all.filter((c) => c.status === 'supported').length,
+      needsEngine: all.filter((c) => c.status === 'needs_engine').length,
+      planned: all.filter((c) => c.status === 'planned').length,
+    };
+  }, [catalog]);
   const conversionJobs = history.filter((j) => j.processingOptions?.conversion);
   const hasActive = hasActiveJob(conversionJobs.map((j) => j.status));
   useLivePolling(hasActive, loadHistory);
@@ -107,7 +116,7 @@ export default function ConversionCenter() {
         const conv = { category, target: chosen.target, params: cleanParams() };
         const presigned = await api.requestConversionUpload(file.name, file.type || 'application/octet-stream', file.size, conv);
         await api.uploadToS3(presigned.uploadUrl, file, (pct) => setProgress((p) => ({ ...p, [key]: pct })));
-        setResults((r) => ({ ...r, [key]: { ok: true, message: `Uploaded — converting to ${chosen.target}…` } }));
+        setResults((r) => ({ ...r, [key]: { ok: true, jobId: presigned.jobId, message: `Uploaded — converting to ${chosen.target}…` } }));
       } catch (e) {
         setResults((r) => ({ ...r, [key]: { ok: false, message: e instanceof Error ? e.message : 'Upload failed.' } }));
       }
@@ -147,6 +156,11 @@ export default function ConversionCenter() {
       <div>
         <h1 className="text-2xl font-bold">Conversion Center</h1>
         <p className="text-sm text-slate-500">Convert files between formats — pick a file, pick a target, and the pipeline does the rest. Only conversions the backend can actually run are offered; the rest are labelled with the engine they need.</p>
+        {catalog && (
+          <p className="mt-2 text-sm font-medium">
+            {catalogCounts.total} conversions in the catalog · {catalogCounts.supported} supported now · {catalogCounts.needsEngine} need an extra engine · {catalogCounts.planned} planned
+          </p>
+        )}
       </div>
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
 
@@ -240,9 +254,15 @@ export default function ConversionCenter() {
           <div key={f.name} className="flex items-center gap-2 text-sm">
             <span className="truncate">{f.name} · {formatBytes(f.size)}</span>
             {progress[f.name] !== undefined && <span className="text-slate-500">{progress[f.name]}%</span>}
-            {results[f.name] && (results[f.name].ok
-              ? <span className="flex items-center gap-1 text-emerald-600"><CheckCircle2 className="h-4 w-4" /> {results[f.name].message}</span>
-              : <span className="flex items-center gap-1 text-red-600"><XCircle className="h-4 w-4" /> {results[f.name].message}</span>)}
+            {results[f.name] && (() => {
+              const result = results[f.name];
+              const job = result.jobId ? history.find((j) => j.jobId === result.jobId) : undefined;
+              if (job?.status === 'COMPLETED') return <span className="flex items-center gap-1 text-emerald-600"><CheckCircle2 className="h-4 w-4" /> Completed — see conversion history below</span>;
+              if (job?.status === 'FAILED') return <span className="flex items-center gap-1 text-red-600"><XCircle className="h-4 w-4" /> Failed{job.errorMessage ? `: ${job.errorMessage}` : ''}</span>;
+              return result.ok
+                ? <span className="flex items-center gap-1 text-emerald-600"><CheckCircle2 className="h-4 w-4" /> {job ? `Uploaded — ${job.status.toLowerCase()}…` : result.message}</span>
+                : <span className="flex items-center gap-1 text-red-600"><XCircle className="h-4 w-4" /> {result.message}</span>;
+            })()}
           </div>
         ))}
       </div>
@@ -266,7 +286,6 @@ export default function ConversionCenter() {
           <ul className="mt-3 space-y-2">
             {conversionJobs.map((job) => {
               const conv = job.processingOptions?.conversion;
-              const saving = job.processedSizeBytes ? savingsPercent(job.originalSizeBytes, job.processedSizeBytes) : 0;
               return (
                 <li key={job.jobId} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
                   <input type="checkbox" checked={selected.has(job.jobId)} disabled={job.status !== 'COMPLETED'}
@@ -274,7 +293,7 @@ export default function ConversionCenter() {
                   <span className="truncate font-medium">{job.originalFilename}</span>
                   {conv && <span className="flex items-center gap-1 text-slate-500">{conv.target.toUpperCase()} <ArrowRight className="h-3 w-3" /></span>}
                   <span className="text-slate-500">{job.status}</span>
-                  {job.status === 'COMPLETED' && <span className="text-slate-500">{formatBytes(job.originalSizeBytes)} → {formatBytes(job.processedSizeBytes)} · {saving}% smaller</span>}
+                  {job.status === 'COMPLETED' && <span className="text-slate-500">{formatBytes(job.originalSizeBytes)} → {formatBytes(job.processedSizeBytes)} · {sizeChangeLabel(job.originalSizeBytes, job.processedSizeBytes)}</span>}
                   {job.status === 'FAILED' && job.errorMessage && <span className="text-red-600">{job.errorMessage}</span>}
                 </li>
               );
