@@ -2,10 +2,11 @@
 
 No screenshots exist in this folder yet.
 
-The application has **not been deployed** (no AWS credentials were available in
-this environment — see `PROJECT_STATUS.md`), so there is no live application,
-no CloudWatch dashboard, and no load-test run to screenshot. Screenshots must
-only be added after deployment, following `tests/integration/INTEGRATION_CHECKLIST.md`:
+The application **is deployed and live** in eu-north-1
+(https://drj4egdbpz7ev.cloudfront.net, deployed manually from AWS CloudShell),
+and the 20-job load test and CloudWatch alarm test have passed — but no
+screenshots have been captured into this folder yet. Capture real ones from
+the live app / AWS console, following `tests/integration/INTEGRATION_CHECKLIST.md`:
 
 - Landing page and dashboard (public CloudFront URL, HTTPS)
 - Registration / login

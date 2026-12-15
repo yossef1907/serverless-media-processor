@@ -273,7 +273,7 @@ Resources:
       ClientName: !Sub "${AWS::StackName}-web-${Environment}"
       UserPoolId: !Ref UserPool
       GenerateSecret: false
-      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH, ALLOW_USER_PASSWORD_AUTH]
       PreventUserExistenceErrors: ENABLED
       SupportedIdentityProviders: [COGNITO]
       CallbackURLs: [!Ref AllowedOrigin]

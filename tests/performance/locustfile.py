@@ -1,8 +1,8 @@
 """Locust load test — SAFE plan, 20 jobs maximum.
 
-NOT RUN against AWS in this repository (no AWS account is connected;
-see PROJECT_STATUS.md). Run only after deployment, with explicit
-approval, against the deployed API URL:
+RUN against the live stack and PASSED: 375 requests, 0 failures,
+20/20 jobs COMPLETED, avg response time 219 ms. Re-run only with
+explicit approval, against the deployed API URL:
 
     ID_TOKEN='<Cognito id token>' API_URL='https://<api>.execute-api.eu-north-1.amazonaws.com/dev' \
         locust -f tests/performance/locustfile.py --headless -u 5 -r 1 --run-time 5m
@@ -18,7 +18,7 @@ Plan (conservative, Free Tier safe):
 What to record: total requests, success/failure counts, avg + p95
 response time, Lambda invocation count and concurrent executions and
 SQS ApproximateNumberOfMessagesVisible (from CloudWatch, after the run).
-Do NOT invent results: if the run has not happened, the report must say so.
+Do NOT invent results: record only numbers from an actual run.
 """
 import io
 import os

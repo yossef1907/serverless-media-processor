@@ -1,6 +1,6 @@
 ```mermaid
 flowchart TB
-    DEV["Developer (CloudShell)"] --> SAM["SAM build + sam deploy<br/>template.yaml, 719 lines"]
+    DEV["Developer (CloudShell)"] --> SAM["SAM build + sam deploy<br/>template.yaml, 690 lines"]
     SAM --> CFN["CloudFormation stack (eu-north-1)"]
     CFN --> CF["CloudFront distribution"]
     CFN --> S3FE["S3 Frontend Bucket"]

@@ -34,7 +34,9 @@ presigned S3 PUT with progress, validation: images ≤10 MB, video ≤50 MB/60 s
 Jobs (filter/search/retry), Media Library (presigned downloads, original vs
 processed size/savings), Analytics, Monitoring (real `GET /stats/system`
 CloudWatch-backed data only — unavailable state if the API is missing),
-Settings (profile, default preset/format/quality/watermark).
+Settings (profile, default preset/format/quality/watermark), Conversion
+Center (`/convert` — 317 conversions: 205 supported, 105 `needs_engine`,
+7 `planned`). That is 11 page components in `src/pages/`.
 
 ## Notes
 
@@ -42,6 +44,6 @@ Settings (profile, default preset/format/quality/watermark).
 - Uploads go directly to S3 via presigned PUT — large files never pass through the API.
 - Light/dark mode toggle in the navbar; responsive layout with mobile bottom nav.
 - Limits mirror `PROJECT_STATUS.md`: image 10 MB, video 50 MB / 60 s.
-- Blocked until deployment: live AWS backend. See `../PROJECT_STATUS.md` —
-  provide AWS credentials / GitHub OIDC, run `sam deploy --guided`, then set
-  the real `VITE_*` values and rebuild.
+- Live backend deployed in eu-north-1 (manually from AWS CloudShell;
+  GitHub Actions OIDC deploy is not working yet — see
+  `../docs/deployment/AUTOMATION_FIX_CLOUDSHELL.md`).

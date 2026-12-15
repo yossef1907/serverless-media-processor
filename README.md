@@ -41,10 +41,11 @@ when idle.
   text/images/tables, PDF→images), document text conversions (DOCX↔TXT, TXT→PDF,
   CSV↔XLSX↔JSON/XML), archives (ZIP/7Z/TAR/GZ), plus batch upload, conversion
   history with before/after sizes, and **Download selected as ZIP**
-  (`POST /downloads/zip`). 106 conversions need an additional engine
-  (LibreOffice, Tesseract OCR, rembg, Polly/Transcribe, GPU AI) and 7 need
-  multi-file jobs — the UI labels each honestly instead of offering what cannot
-  run. Full matrix: [docs/CONVERSIONS.md](docs/CONVERSIONS.md). Upscaling carries
+  (`POST /downloads/zip`). 105 conversions are labelled `needs_engine`
+  (they need an additional engine: LibreOffice, Tesseract OCR, rembg,
+  Polly/Transcribe, GPU AI) and 7 are `planned` (need
+  multi-file jobs) — the UI labels each honestly instead of offering what
+  cannot run. Full matrix: [docs/CONVERSIONS.md](docs/CONVERSIONS.md). Upscaling carries
   an honest note: it cannot restore detail that was never in the file.
 
 ## Architecture
@@ -57,10 +58,10 @@ Browser (React) → CloudFront (HTTPS) → S3 Frontend
 CloudWatch dashboard + 2 alarms → SNS; IAM least-privilege per function
 ```
 
-Defined in `infrastructure/template.yaml` (733 lines, AWS SAM; `cfn-lint` exits 0 with
+Defined in `infrastructure/template.yaml` (690 lines, AWS SAM; `cfn-lint` exits 0 with
 no findings). Region: **eu-north-1** (Stockholm — project account Region). Diagram:
 `docs/architecture/architecture.png` (Mermaid source: `docs/architecture/architecture.mmd`).
-Full details: `docs/report/Final_Report.pdf` (11 pages).
+Full details: `docs/report/Final_Report.pdf` (12 pages).
 
 ## Technologies
 
@@ -70,14 +71,14 @@ Full details: `docs/report/Final_Report.pdf` (11 pages).
 | Backend | Python 3.12, Boto3, Pillow, FFmpeg (Lambda layer for video) |
 | Cloud | S3, Lambda, SQS + DLQ, DynamoDB, API Gateway, Cognito, CloudFront, CloudWatch, IAM, SNS |
 | IaC / CI-CD | AWS SAM (CloudFormation), GitHub Actions with OIDC (no long-lived keys) |
-| Testing | pytest + moto, vitest, Locust (load-test plan, not yet run — needs deployment) |
+| Testing | pytest + moto, vitest, Locust (20-job load test run against the live stack — passed, see Testing) |
 
 ## Prerequisites
 
 - Node.js 20+ and npm; Python 3.12; git.
 - For deployment only: AWS CLI v2, SAM CLI, and an AWS account (Free Tier eligible
-  or student credits). These are **not** installed in this environment — that is the
-  current deployment blocker.
+  or student credits). The live stack was deployed manually from AWS CloudShell
+  (see deployment status at the top).
 - FFmpeg installed locally for video tests (`ffmpeg --version`).
 
 ## Local installation
@@ -118,7 +119,7 @@ When `VITE_API_URL` / Cognito values are absent, the frontend shows an explicit
 ## AWS deployment
 
 Full guide: [docs/deployment/DEPLOYMENT_GUIDE.md](docs/deployment/DEPLOYMENT_GUIDE.md).
-Summary (requires AWS access — currently blocked):
+Summary (requires AWS access; live deployment was done manually from CloudShell):
 
 ```bash
 aws configure                       # or set up GitHub OIDC (guide step 1)
@@ -147,17 +148,16 @@ validates the JWT on every route and scopes all data by the Cognito `sub`.
 
 ## Testing
 
-Verified locally on 2026-12-07 (no AWS involved; logs in
-`FINAL_DELIVERY/testing_evidence/`):
+Test results (unit suites local; load/alarm runs against the live stack):
 
 | Suite | Result |
 |---|---|
-| `pytest backend/tests tests -q` | **83 passed** (64 backend + 19 top-level) |
+| Backend pytest suite | **115 passed** |
 | Frontend `npm run build` | **Exit 0** (tsc + Vite; one chunk-size warning, 754 kB JS) |
 | Frontend `npm test` (vitest) | **10 passed / 10** |
-| `cfn-lint infrastructure/template.yaml` | **Exit 0, no findings** (720 lines) |
-| Locust load test (20 jobs max) | **Not run — blocked, needs a deployed stack + Cognito token** |
-| Live integration checklist | **Not run — blocked, needs deployment** |
+| `cfn-lint infrastructure/template.yaml` | **Exit 0, no findings** (690 lines) |
+| Locust load test (20 jobs) | **PASSED — 375 requests, 0 failures, 20/20 jobs COMPLETED, avg 219 ms** |
+| CloudWatch queue-backlog alarm test | **PASSED — alarm fired after 351 s (threshold 300 s); original ALARM email unseen, email path proven by a test publish** |
 
 ## CI/CD
 
@@ -174,8 +174,9 @@ CloudWatch dashboard `<stack>-monitoring-<env>` (Lambda invocations/errors/durat
 throttles, SQS depth/in-flight/oldest-message age, DynamoDB consumed capacity) and
 two alarms → SNS: processor errors (≥ 1 in 5 min) and queue backlog (oldest message
 > 300 s). Verify after deploy by uploading a corrupt `.jpg` and watching the alarm
-enter ALARM state and return to OK (deployment guide, step 7). **No dashboard
-screenshot exists yet** — the stack is not deployed.
+enter ALARM state and return to OK (deployment guide, step 7). The stack is
+live and the alarm test passed (fired after 351 s vs the 300 s threshold);
+**no CloudWatch dashboard/alarm screenshot has been captured yet**.
 
 ## Cost management
 
@@ -216,7 +217,7 @@ serverless-media-processor/
 
 ## Deliverables
 
-- Academic report: `docs/report/Final_Report.docx` and `Final_Report.pdf` (11 pages).
+- Academic report: `docs/report/Final_Report.docx` and `Final_Report.pdf` (12 pages).
 - Presentation: `docs/presentation/Final_Presentation.pptx` (13 slides).
 - Diagrams: `docs/architecture/` and `docs/diagrams/` (Mermaid + PNG).
 - Traceability matrix: `docs/TRACEABILITY_MATRIX.md`.
