@@ -105,7 +105,8 @@ jobs:
             --parameter-overrides \
               Environment="$ENVIRONMENT" \
               AllowedOrigin="$ALLOWED_ORIGIN" \
-              NotificationEmail="${{ vars.NOTIFICATION_EMAIL }}"
+              NotificationEmail="${{ vars.NOTIFICATION_EMAIL }}" \
+              FfmpegLayerArn="${{ vars.FFMPEG_LAYER_ARN }}"
 
       - name: Read stack outputs
         id: outputs
